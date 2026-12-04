@@ -20,6 +20,8 @@ export const KERNEL_PIECES = {
   setLayoutBlockItems: 'setLayoutBlockItems(layoutId: Int!, blockId: Int!, nodeIds: [Int!]!): LayoutBlockPayload',
   layoutBlockDefinitions: 'layoutBlockDefinitions: [LayoutBlockDefinition!]!',
   blockUuid: 'LayoutBlock.uuid: String! (kept by createDraft and publish)',
+  publishCheck: 'Content.currentVersion: Int!; publishDraft(id: Int!, version: Int!, expectedVersion: Int) answering CONFLICT',
+  zoneSource: 'LayoutZone.sourceLayoutId: Int and LayoutZone.sourceZone: String (the end of the link chain)',
 } as const;
 
 /** The name of a missing kernel piece. */
@@ -88,7 +90,7 @@ export async function detectKernelPieces(client: Pick<ExponentialClient, 'execut
   let data: Record<string, TypeFields | null>;
   try {
     const result = await client.execute<Record<string, TypeFields | null>>(
-      'query ExponentialKernelPieces { query: __type(name: "Query") { fields { name } } mutation: __type(name: "Mutation") { fields { name } } block: __type(name: "LayoutBlock") { fields { name } } }',
+      'query ExponentialKernelPieces { query: __type(name: "Query") { fields { name } } mutation: __type(name: "Mutation") { fields { name } } block: __type(name: "LayoutBlock") { fields { name } } zone: __type(name: "LayoutZone") { fields { name } } content: __type(name: "Content") { fields { name } } }',
       {},
       { allowPartial: true },
     );
@@ -100,6 +102,8 @@ export async function detectKernelPieces(client: Pick<ExponentialClient, 'execut
   const query = names('query');
   const mutation = names('mutation');
   const block = names('block');
+  const zone = names('zone');
+  const content = names('content');
   const found = new Set<KernelPieceName>();
   const check: [KernelPieceName, boolean][] = [
     ['updateDraft', mutation.has('updateDraft')],
@@ -113,6 +117,8 @@ export async function detectKernelPieces(client: Pick<ExponentialClient, 'execut
     ['setLayoutBlockItems', mutation.has('setLayoutBlockItems')],
     ['layoutBlockDefinitions', query.has('layoutBlockDefinitions')],
     ['blockUuid', block.has('uuid')],
+    ['publishCheck', content.has('currentVersion')],
+    ['zoneSource', zone.has('sourceLayoutId') && zone.has('sourceZone')],
   ];
   for (const [piece, present] of check) if (present) found.add(piece);
   return found;

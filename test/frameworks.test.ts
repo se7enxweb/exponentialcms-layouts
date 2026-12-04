@@ -9,7 +9,8 @@ import { Layout as ReactLayout, UnknownBlock, useLiveLayout, Zone, type BlockPro
 import { ExpLayout, ExpZone, UnknownBlock as VueUnknown, useLiveLayout as useVueLive, type VueBlockProps } from '../src/vue.js';
 import { liveLayoutStore, svelteLayoutTree } from '../src/svelte.js';
 import { astroLayoutData, attributeString, escapeHtml } from '../src/astro.js';
-import { clientOf, mock } from './helpers.js';
+import { createPageBridge, envelope } from '../src/edit/index.js';
+import { clientOf, EDITOR_ORIGIN, mock, windows } from './helpers.js';
 
 async function home(): Promise<Layout> {
   const { layout } = await fetchLayout(clientOf(mock()), { urlAlias: '' }, { items: 'name ... on article { title }' });
@@ -49,7 +50,7 @@ test('React: edit mode writes the overlay attributes; an unknown block says so i
   const layout = await home();
   const html = renderToStaticMarkup(createElement(ReactLayout, { layout, registry: reactRegistry, edit: true, zones: ['main', 'nope'] }));
   assert.match(html, /^<div class="exp-layout" data-exp-layout="29"><div class="exp-zone exp-zone-main" data-exp-zone="main" data-exp-owner="29">/);
-  assert.match(html, /<li data-exp-content="51" data-exp-field="title" data-exp-inline="text">Hello world<\/li>/);
+  assert.match(html, /<li data-exp-content="51" data-exp-field="title" data-exp-inline="text" data-exp-format="raw">Hello world<\/li>/);
   assert.match(html, /No component for the block &quot;text&quot;/);
   assert.ok(!html.includes('exp-zone-header'));
   const header = renderToStaticMarkup(createElement(Zone, { layout, registry: reactRegistry, edit: true, identifier: 'header' }));
@@ -71,6 +72,26 @@ test('React: useLiveLayout renders the layout of the store with its patches', as
   }
   const html = renderToStaticMarkup(createElement(Page));
   assert.match(html, /<li>Patched &lt;b&gt;<\/li>/);
+});
+
+test('React: while a field is edited in place, its patches wait for the end of the edit; other items update at once', async () => {
+  const live = createLiveLayout(await home());
+  const { editor, page } = windows();
+  const bridge = createPageBridge({ window: page, parent: editor, editorOrigin: EDITOR_ORIGIN, live });
+  page.receive(envelope('goodchannel12345', { type: 'hello' }), EDITOR_ORIGIN, editor);
+  function Page(): ReturnType<typeof createElement> {
+    return createElement(ReactLayout, { layout: useLiveLayout(live), registry: reactRegistry, zones: ['main'], edit: true });
+  }
+  bridge.editing({ contentId: 51, field: 'title' });
+  page.receive(envelope('goodchannel12345', { type: 'patch', contentId: 51, fields: { title: 'Typing' } }), EDITOR_ORIGIN, editor);
+  page.receive(envelope('goodchannel12345', { type: 'patch', contentId: 52, fields: { title: 'Elsewhere' } }), EDITOR_ORIGIN, editor);
+  const during = renderToStaticMarkup(createElement(Page));
+  assert.match(during, />Hello world<\/li>/, 'the element under the caret is not rendered again');
+  assert.match(during, />Elsewhere<\/li>/);
+  bridge.editing(null);
+  const after = renderToStaticMarkup(createElement(Page));
+  assert.match(after, />Typing<\/li>/);
+  bridge.close();
 });
 
 // Vue
@@ -96,7 +117,7 @@ test('Vue: the layout with its zones and blocks; edit attributes in edit mode on
   assert.ok(!html.includes('data-exp-'));
   const edit = await renderToString(h(ExpLayout, { layout, registry: vueRegistry, edit: true, zones: ['main'] }));
   assert.match(edit, /<div class="exp-layout" data-exp-layout="29">/);
-  assert.match(edit, /<li data-exp-content="51" data-exp-field="title" data-exp-inline="text">Hello world<\/li>/);
+  assert.match(edit, /<li data-exp-content="51" data-exp-field="title" data-exp-inline="text" data-exp-format="raw">Hello world<\/li>/);
   assert.match(edit, /No component for the block &quot;text&quot;/);
   const zone = await renderToString(h(ExpZone, { layout, registry: vueRegistry, edit: true, identifier: 'footer' }));
   assert.match(zone, /data-exp-zone="footer" data-exp-owner="2" data-exp-shared="true"/);

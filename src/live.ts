@@ -4,6 +4,7 @@
  */
 
 import type { Layout, LayoutBlock, LayoutItem } from './model.js';
+import { fieldFormatOf } from './render.js';
 
 /** The new values of fields of one content, by attribute identifier; values are plain text. */
 export interface ContentPatch {
@@ -21,7 +22,8 @@ function patchBlocks<TItem extends LayoutItem>(blocks: LayoutBlock<TItem>[], pat
       const next = { ...item } as Record<string, unknown>;
       for (const [field, value] of Object.entries(patch.fields)) {
         if (field === '__proto__' || field === 'constructor' || field === 'prototype' || field === 'id') continue;
-        next[field] = value;
+        // a rich text value stays an object (its text), so its format is still known after the patch
+        next[field] = fieldFormatOf(next[field]) === 'text' ? { text: value } : value;
       }
       return next as TItem;
     });
@@ -36,7 +38,8 @@ function patchBlocks<TItem extends LayoutItem>(blocks: LayoutBlock<TItem>[], pat
 /**
  * Applies a content patch to a layout and returns a new layout (the old one is left as it is); every item with that
  * content id, in every block and container, gets the new field values. Blocks and zones that did not change keep
- * their identity, so a framework re-renders only what changed. The id of an item is never changed.
+ * their identity, so a framework re-renders only what changed. The id of an item is never changed. A rich text field
+ * becomes `{ text }` (shown with `fieldText`), so it stays a rich text field.
  *
  * @example
  * ```ts

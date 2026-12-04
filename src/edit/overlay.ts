@@ -4,7 +4,7 @@
  * place, and sends what changed through its channel (the page bridge, or a local channel). It holds no credentials.
  */
 
-import type { EditorMessage, EditTarget } from './protocol.js';
+import type { EditorMessage, EditTarget, FieldFormat } from './protocol.js';
 import { MAX_STRING } from './protocol.js';
 import type { LiveEditChannel } from './bridge.js';
 
@@ -30,6 +30,36 @@ button.publish { background: #f5f7fa; color: #1f2933; }
 button:focus-visible { outline: 2px solid #7cc4fa; outline-offset: 2px; }
 .status { min-width: 8em; }
 `;
+
+/** Options of {@link defineLiveEditElement}. */
+export interface LiveEditElementOptions {
+  /** The element's name (default `exp-live-edit`). */
+  tagName?: string;
+  /**
+   * Edit with `contenteditable="plaintext-only"`; default: when the browser supports it. Without it the overlay uses
+   * `contenteditable="true"`; pasting and dropping insert plain text only either way.
+   */
+  plaintextOnly?: boolean;
+}
+
+/** Whether the browser knows `contenteditable="plaintext-only"` (setting an unknown value throws or is ignored). */
+function supportsPlaintextOnly(win: OverlayWindow): boolean {
+  const doc = (win as OverlayWindow & { document?: Document }).document;
+  if (!doc) return false;
+  try {
+    const probe = doc.createElement('div');
+    probe.contentEditable = 'plaintext-only';
+    return probe.contentEditable === 'plaintext-only';
+  } catch {
+    return false;
+  }
+}
+
+/** The write format the markup names (`data-exp-format`: text or raw), or none. */
+function formatOf(el: Element): FieldFormat | undefined {
+  const value = el.getAttribute('data-exp-format');
+  return value === 'text' ? 'TEXT' : value === 'raw' ? 'RAW' : undefined;
+}
 
 function numberAttribute(el: Element, name: string): number | undefined {
   const value = el.getAttribute(name);
@@ -82,8 +112,10 @@ function statusOf(message: EditorMessage): string | undefined {
 /**
  * Defines the overlay element (`<exp-live-edit>` by default) in a window and returns its class; defining twice is
  * harmless. Put one element in the page in edit mode and give it a channel. A click on a field with
- * `data-exp-inline="text"` edits it in place (`contenteditable="plaintext-only"`, read as `textContent`): every
- * change goes to the editor as `field-input`, Enter ends a one-line edit, Escape restores the text it had. A click
+ * `data-exp-inline="text"` edits it in place (`contenteditable="plaintext-only"`, or `true` where a browser lacks it;
+ * read as `textContent`; paste and drop insert plain text only): every
+ * change goes to the editor as `field-input` (with its `data-exp-format`), Enter ends a one-line edit, Escape
+ * restores the text it had (and drops the field from the session when it had not been edited before). A click
  * on any other marked element sends `select`. Blocks of a shared layout are never edited in place. The toolbar has
  * the Publish and Discard buttons; nothing is published by editing.
  *
@@ -97,7 +129,9 @@ function statusOf(message: EditorMessage): string | undefined {
  * document.body.append(overlay);
  * ```
  */
-export function defineLiveEditElement(win: OverlayWindow, tagName = 'exp-live-edit'): CustomElementConstructor {
+export function defineLiveEditElement(win: OverlayWindow, options: string | LiveEditElementOptions = {}): CustomElementConstructor {
+  const tagName = typeof options === 'string' ? options : (options.tagName ?? 'exp-live-edit');
+  const plaintextOnly = typeof options === 'object' && options.plaintextOnly !== undefined ? options.plaintextOnly : supportsPlaintextOnly(win);
   if (!/^[a-z][a-z0-9]*-[a-z0-9-]*$/.test(tagName)) throw new TypeError(`"${tagName}" is not a custom element name`);
   const existing = win.customElements.get(tagName);
   if (existing) return existing;
@@ -106,11 +140,16 @@ export function defineLiveEditElement(win: OverlayWindow, tagName = 'exp-live-ed
     #channel: LiveEditChannel | null = null;
     #stopListening: (() => void) | undefined;
     #status: HTMLElement | undefined;
-    #editing: { el: HTMLElement; original: string; contentId: number; field: string } | undefined;
+    #editing: { el: HTMLElement; original: string; contentId: number; field: string; format?: FieldFormat } | undefined;
+    /** Fields sent at least once in the edit running now; #edited: in an edit that ended. */
+    readonly #touched = new Set<string>();
+    readonly #edited = new Set<string>();
     readonly #onClick = (event: Event): void => this.#click(event);
     readonly #onInput = (): void => this.#input();
     readonly #onKey = (event: Event): void => this.#key(event as KeyboardEvent);
     readonly #onBlur = (): void => this.#finish();
+    readonly #onPaste = (event: Event): void => this.#paste(event);
+    readonly #onDrop = (event: Event): void => event.preventDefault();
 
     get channel(): LiveEditChannel | null {
       return this.#channel;
@@ -195,12 +234,16 @@ export function defineLiveEditElement(win: OverlayWindow, tagName = 'exp-live-ed
       }
       if (field.getAttribute('data-exp-inline') !== 'text' || this.#editing?.el === field) return;
       this.#finish();
-      this.#editing = { el: field, original: field.textContent ?? '', contentId: target.contentId, field: target.field };
-      field.setAttribute('contenteditable', 'plaintext-only');
+      const format = formatOf(field);
+      this.#editing = { el: field, original: field.textContent ?? '', contentId: target.contentId, field: target.field, ...(format ? { format } : {}) };
+      this.#channel?.editing({ contentId: target.contentId, field: target.field });
+      field.setAttribute('contenteditable', plaintextOnly ? 'plaintext-only' : 'true');
       field.setAttribute('data-exp-editing', 'true');
       field.addEventListener('input', this.#onInput);
       field.addEventListener('keydown', this.#onKey);
       field.addEventListener('blur', this.#onBlur);
+      field.addEventListener('paste', this.#onPaste);
+      field.addEventListener('drop', this.#onDrop);
       field.focus();
     }
 
@@ -208,7 +251,35 @@ export function defineLiveEditElement(win: OverlayWindow, tagName = 'exp-live-ed
       const editing = this.#editing;
       if (!editing) return;
       const value = (editing.el.textContent ?? '').slice(0, MAX_STRING);
-      if (!this.#channel?.send({ type: 'field-input', contentId: editing.contentId, field: editing.field, value })) this.#setStatus('Not connected to the editor');
+      const message = { type: 'field-input' as const, contentId: editing.contentId, field: editing.field, value, ...(editing.format ? { format: editing.format } : {}) };
+      if (this.#channel?.send(message)) this.#touched.add(`${editing.contentId}:${editing.field}`);
+      else this.#setStatus('Not connected to the editor');
+    }
+
+    /** Pastes text only, whatever the clipboard holds (no markup reaches the field, with or without plaintext-only). */
+    #paste(event: Event): void {
+      event.preventDefault();
+      const data = (event as ClipboardEvent).clipboardData;
+      const text = (data?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n');
+      if (text === '') return;
+      this.#insertText(text);
+      this.#input();
+    }
+
+    #insertText(text: string): void {
+      const editing = this.#editing;
+      if (!editing) return;
+      const doc = this.ownerDocument as Document & { execCommand?: (command: string, ui: boolean, value: string) => boolean };
+      if (typeof doc.execCommand === 'function' && doc.execCommand('insertText', false, text)) return;
+      const selection = (win as OverlayWindow & { getSelection?: () => Selection | null }).getSelection?.();
+      if (selection && selection.rangeCount > 0 && editing.el.contains(selection.anchorNode)) {
+        const range = selection.getRangeAt(0);
+        range.deleteContents();
+        range.insertNode(doc.createTextNode(text));
+        range.collapse(false);
+        return;
+      }
+      editing.el.append(doc.createTextNode(text));
     }
 
     #key(event: KeyboardEvent): void {
@@ -216,9 +287,18 @@ export function defineLiveEditElement(win: OverlayWindow, tagName = 'exp-live-ed
       if (!editing) return;
       if (event.key === 'Escape') {
         event.preventDefault();
+        const key = `${editing.contentId}:${editing.field}`;
         if ((editing.el.textContent ?? '') !== editing.original) {
           editing.el.textContent = editing.original;
-          this.#input();
+          this.#channel?.restore(editing.contentId, editing.field, editing.original);
+          if (this.#edited.has(key)) {
+            // edited in an earlier edit of this page: go back to that value
+            this.#input();
+          } else {
+            // never edited before: drop the field from the session, so no draft holds it
+            this.#touched.delete(key);
+            this.#channel?.send({ type: 'field-revert', contentId: editing.contentId, field: editing.field });
+          }
         }
         this.#finish();
       } else if (event.key === 'Enter' && !event.shiftKey && editing.el.getAttribute('data-exp-multiline') !== 'true') {
@@ -231,11 +311,16 @@ export function defineLiveEditElement(win: OverlayWindow, tagName = 'exp-live-ed
       const editing = this.#editing;
       if (!editing) return;
       this.#editing = undefined;
+      const key = `${editing.contentId}:${editing.field}`;
+      if (this.#touched.has(key)) this.#edited.add(key);
       editing.el.removeAttribute('contenteditable');
       editing.el.removeAttribute('data-exp-editing');
       editing.el.removeEventListener('input', this.#onInput);
       editing.el.removeEventListener('keydown', this.#onKey);
       editing.el.removeEventListener('blur', this.#onBlur);
+      editing.el.removeEventListener('paste', this.#onPaste);
+      editing.el.removeEventListener('drop', this.#onDrop);
+      this.#channel?.editing(null);
     }
   }
 

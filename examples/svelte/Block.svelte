@@ -4,11 +4,11 @@
   nodes of its children by placeholder); the default slot holds all children in their order.
 -->
 <script lang="ts">
-  import type { Component } from 'svelte';
+  import type { ComponentType } from 'svelte';
   import type { RenderBlockNode } from '@exponentialcms/layouts';
   import Self from './Block.svelte';
 
-  export let node: RenderBlockNode<Component>;
+  export let node: RenderBlockNode<ComponentType>;
   export let edit = false;
 </script>
 

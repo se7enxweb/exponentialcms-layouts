@@ -11,13 +11,15 @@
  *   defineLiveEditElement(window);
  */
 
-export { checkOrigin, envelope, MAX_FIELDS, MAX_STRING, newChannel, parseEditorMessage, parsePageMessage, PROTOCOL } from './protocol.js';
-export type { DraftState, EditorMessage, EditorMessageBody, EditTarget, PageMessage, PageMessageBody } from './protocol.js';
+export { checkOrigin, envelope, FIELD_FORMATS, MAX_FIELDS, MAX_STRING, newChannel, parseEditorMessage, parsePageMessage, PROTOCOL } from './protocol.js';
+export type { DraftState, FieldFormat, EditorMessage, EditorMessageBody, EditTarget, PageMessage, PageMessageBody } from './protocol.js';
 export { createEditorBridge, createLocalChannel, createPageBridge } from './bridge.js';
 export type { EditorBridge, EditorBridgeOptions, ListenTarget, LiveEditChannel, MessageEventLike, PageBridge, PageBridgeOptions, PostTarget } from './bridge.js';
-export { createEditSession } from './session.js';
+export { ConcurrentEditError, createEditSession, PublishError } from './session.js';
+export { editableFields, NOT_FIELDS } from './fields.js';
+export type { EditableFields } from './fields.js';
 export type { DraftWriter, EditSession, EditSessionOptions, PendingField } from './session.js';
 export { defineLiveEditElement } from './overlay.js';
-export type { LiveEditElement, OverlayWindow } from './overlay.js';
+export type { LiveEditElement, LiveEditElementOptions, OverlayWindow } from './overlay.js';
 export { detectKernelPieces, KERNEL_PIECES, KernelPieceMissingError, requireKernelPiece } from './kernel.js';
 export type { KernelPieceName, KernelPieces } from './kernel.js';

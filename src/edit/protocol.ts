@@ -17,6 +17,11 @@ const FIELD = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
 const CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const STATUS = new Set(['PUBLISHED', 'DRAFT', 'PENDING', 'CANCELLED', 'DONE', 'TRASHED', 'DELETED']);
 
+/** How a field value is written: RAW (the datatype's string format) or TEXT (plain text into rich text). */
+export type FieldFormat = 'RAW' | 'TEXT';
+/** The formats a message may name. */
+export const FIELD_FORMATS: readonly FieldFormat[] = ['RAW', 'TEXT'];
+
 /** What the user pointed at in the page. */
 export interface EditTarget {
   contentId?: number;
@@ -45,7 +50,8 @@ export type PageMessage = Envelope &
   (
     | { type: 'ready'; layoutId?: number }
     | { type: 'select'; target: EditTarget }
-    | { type: 'field-input'; contentId: number; field: string; value: string }
+    | { type: 'field-input'; contentId: number; field: string; value: string; format?: FieldFormat }
+    | { type: 'field-revert'; contentId: number; field: string }
     | { type: 'publish-request' }
     | { type: 'discard-request' }
   );
@@ -102,7 +108,8 @@ const base: Shape = { protocol: (v) => v === PROTOCOL, channel: (v) => typeof v 
 const PAGE_SHAPES: Record<PageMessage['type'], { shape: Shape; optional?: string[] }> = {
   ready: { shape: { layoutId: isId }, optional: ['layoutId'] },
   select: { shape: { target: isTarget } },
-  'field-input': { shape: { contentId: isId, field: isField, value: isText } },
+  'field-input': { shape: { contentId: isId, field: isField, value: isText, format: (v) => typeof v === 'string' && (FIELD_FORMATS as readonly string[]).includes(v) }, optional: ['format'] },
+  'field-revert': { shape: { contentId: isId, field: isField } },
   'publish-request': { shape: {} },
   'discard-request': { shape: {} },
 };

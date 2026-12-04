@@ -11,6 +11,8 @@ test('page messages: every type parses; envelope adds protocol and channel', () 
     { type: 'select', target: {} },
     { type: 'select', target: { contentId: 51, field: 'title', blockId: 11, layoutId: 29, shared: false } },
     { type: 'field-input', contentId: 51, field: 'title', value: '' },
+    { type: 'field-input', contentId: 51, field: 'intro', value: 'x', format: 'TEXT' },
+    { type: 'field-revert', contentId: 51, field: 'title' },
     { type: 'publish-request' },
     { type: 'discard-request' },
   ];
@@ -62,6 +64,9 @@ test('malformed messages are dropped: protocol, channel, type, ids, field names,
   assert.equal(page({ type: 'field-input', contentId: 51, field: 'title', value: 'x'.repeat(MAX_STRING + 1) }), null);
   assert.equal(page({ type: 'field-input', contentId: 51, field: 'title' }), null);
   assert.equal(page({ type: 'ready', layoutId: -1 }), null);
+  assert.equal(page({ type: 'field-input', contentId: 51, field: 'title', value: 'x', format: 'HTML' }), null);
+  assert.equal(page({ type: 'field-input', contentId: 51, field: 'title', value: 'x', format: 'raw' }), null);
+  assert.equal(page({ type: 'field-revert', contentId: 51 }), null);
   const editor = (body: object): unknown => parseEditorMessage(envelope(channel, body));
   assert.equal(editor({ type: 'patch', contentId: 51, fields: {} }), null);
   assert.equal(editor({ type: 'patch', contentId: 51, fields: { title: 1 } }), null);

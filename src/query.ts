@@ -3,7 +3,7 @@
 import type { ExponentialClient } from '@exponentialcms/client';
 import { checkSelection } from '@exponentialcms/query';
 import { toLayout, type Layout, type LayoutItem, type RawLayout } from './model.js';
-import { layoutCacheTags } from './tags.js';
+import { layoutCacheTags, linkChainLayoutIds } from './tags.js';
 
 /** Which layout: by its id, its identifier, or the URL alias of a page (`''` is the front page). */
 export type LayoutLookup = { id: number } | { identifier: string } | { urlAlias: string };
@@ -76,12 +76,22 @@ export function layoutQuery(by: LayoutLookup, options: LayoutQueryOptions = {}):
 export interface FetchedLayout<TItem extends LayoutItem = LayoutItem> {
   /** The layout, or `null` when there is none (no rule for the page, an unknown id). */
   layout: Layout<TItem> | null;
-  /** The purge tags of the answer plus the local layout tags (see {@link layoutCacheTags}). */
+  /** The purge tags of the answer plus the local layout tags of the layout and its link chains (see {@link layoutCacheTags}). */
   cacheTags: string[];
+  /** The layouts read to follow link chains past the first hop (zones only, no blocks). */
+  linkedLayouts: Layout[];
 }
 
+/** The most layouts `fetchLayout` reads to follow link chains (a guard; the kernel stops at a cycle). */
+const MAX_LINK_READS = 16;
+
+const LINKS_QUERY =
+  'query ExponentialLayoutLinks($id: Int!) { layout(id: $id) { id identifier name type shared modified zones { identifier linkedLayoutId linkedZone } } }';
+
 /**
- * Reads a layout through a client and returns the typed model and its cache tags.
+ * Reads a layout through a client and returns the typed model and its cache tags. With `followLinks` (the default)
+ * it also reads the zones of the layouts its linked zones reach (one small query per layout of a chain past the
+ * first hop), so the cache tags name every layout whose change shows on the page.
  *
  * @example
  * ```ts
@@ -95,10 +105,23 @@ export interface FetchedLayout<TItem extends LayoutItem = LayoutItem> {
 export async function fetchLayout<TItem extends LayoutItem = LayoutItem>(
   client: Pick<ExponentialClient, 'execute'>,
   by: LayoutLookup,
-  options: LayoutQueryOptions & { signal?: AbortSignal } = {},
+  options: LayoutQueryOptions & { signal?: AbortSignal; followLinks?: boolean } = {},
 ): Promise<FetchedLayout<TItem>> {
   const { query, variables, operationName } = layoutQuery(by, options);
-  const result = await client.execute<{ layout: RawLayout | null }>(query, variables, { operationName, ...(options.signal ? { signal: options.signal } : {}) });
+  const signal = options.signal ? { signal: options.signal } : {};
+  const result = await client.execute<{ layout: RawLayout | null }>(query, variables, { operationName, ...signal });
   const layout = result.data.layout ? toLayout<TItem>(result.data.layout) : null;
-  return { layout, cacheTags: layout ? layoutCacheTags(layout, result.cacheTags) : [...result.cacheTags] };
+  if (!layout) return { layout, cacheTags: [...result.cacheTags], linkedLayouts: [] };
+  const linkedLayouts: Layout[] = [];
+  if (options.followLinks !== false) {
+    const read = new Set<number>([layout.id]);
+    for (let reads = 0; reads < MAX_LINK_READS; reads++) {
+      const next = linkChainLayoutIds(layout, linkedLayouts).find((id) => !read.has(id));
+      if (next === undefined) break;
+      read.add(next);
+      const linked = await client.execute<{ layout: RawLayout | null }>(LINKS_QUERY, { id: next }, { operationName: 'ExponentialLayoutLinks', ...signal });
+      if (linked.data.layout) linkedLayouts.push(toLayout(linked.data.layout));
+    }
+  }
+  return { layout, cacheTags: layoutCacheTags(layout, result.cacheTags, linkedLayouts), linkedLayouts };
 }

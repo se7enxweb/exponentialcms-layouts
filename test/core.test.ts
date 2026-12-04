@@ -12,6 +12,8 @@ import {
   layoutCacheTags,
   layoutQuery,
   layoutResponseHeaders,
+  fieldFormatOf,
+  linkChainLayoutIds,
   linkedLayoutIds,
   renderTree,
   toLayout,
@@ -20,6 +22,7 @@ import {
   zoneOwner,
   type Layout,
 } from '../src/index.js';
+import { createMockServer, exampleSite } from '@exponentialcms/mock';
 import { clientOf, mock } from './helpers.js';
 
 async function home(): Promise<{ layout: Layout; cacheTags: string[] }> {
@@ -161,6 +164,9 @@ test('renderTree: components, owners, placeholders, and edit attributes only in 
 test('fieldAttributes and fieldText', () => {
   assert.deepEqual(fieldAttributes({ id: 51 }, 'title'), {});
   assert.deepEqual(fieldAttributes({ id: 51 }, 'title', { edit: true }), { 'data-exp-content': '51', 'data-exp-field': 'title', 'data-exp-inline': 'text' });
+  assert.deepEqual(fieldAttributes({ id: 51, title: 'T' }, 'title', { edit: true }), { 'data-exp-content': '51', 'data-exp-field': 'title', 'data-exp-inline': 'text', 'data-exp-format': 'raw' });
+  assert.equal(fieldAttributes({ id: 51, intro: { html: '<p>x</p>' } }, 'intro', { edit: true })['data-exp-format'], 'text');
+  assert.equal(fieldAttributes({ id: 51 }, 'intro', { edit: true, format: 'text' })['data-exp-format'], 'text');
   assert.deepEqual(fieldAttributes({ id: 51 }, 'intro', { edit: true, inline: false }), { 'data-exp-content': '51', 'data-exp-field': 'intro' });
   assert.throws(() => fieldAttributes({ id: 1 }, '"><script>', { edit: true }), TypeError);
   assert.equal(fieldText({ id: 1, title: 'A' }, 'title'), 'A');
@@ -207,4 +213,38 @@ test('layoutResponseHeaders: a preview is private and has no tags; a public page
   assert.deepEqual(layoutResponseHeaders(['c51', 'exp-layout-29'], { cdn: 'cloudflare', sMaxAge: 60 }), { 'Cache-Control': 'public, max-age=0, s-maxage=60', 'Cache-Tag': 'c51,exp-layout-29' });
   assert.equal(layoutResponseHeaders(['c1', 'l2'])['X-Exponential-Cache-Tags'], 'c1 l2');
   assert.throws(() => layoutResponseHeaders([], { sMaxAge: -1 }), TypeError);
+});
+
+test('fieldFormatOf: raw for strings and numbers, text for rich text, nothing for other values', () => {
+  assert.equal(fieldFormatOf('a'), 'raw');
+  assert.equal(fieldFormatOf(3), 'raw');
+  assert.equal(fieldFormatOf({ text: 'a' }), 'text');
+  assert.equal(fieldFormatOf({ html: '<p>a</p>' }), 'text');
+  assert.equal(fieldFormatOf({ xml: '<section/>' }), 'text');
+  assert.equal(fieldFormatOf(null), undefined);
+  assert.equal(fieldFormatOf([]), undefined);
+  assert.equal(fieldFormatOf({ url: 'x' }), undefined);
+});
+
+test('link chains: followed through the layouts given, with a seen-list; fetchLayout reads them and tags every layout reached', async () => {
+  const chained = toLayout({ id: 1, identifier: 'page', zones: [{ identifier: 'header', linkedLayoutId: 2, linkedZone: 'header' }, { identifier: 'loop', linkedLayoutId: 3, linkedZone: 'z' }] });
+  const two = toLayout({ id: 2, identifier: 'a', zones: [{ identifier: 'header', linkedLayoutId: 5, linkedZone: 'brand' }] });
+  const three = toLayout({ id: 3, identifier: 'b', zones: [{ identifier: 'z', linkedLayoutId: 4, linkedZone: 'z' }] });
+  const four = toLayout({ id: 4, identifier: 'c', zones: [{ identifier: 'z', linkedLayoutId: 3, linkedZone: 'z' }] });
+  assert.deepEqual(linkChainLayoutIds(chained), [2, 3], 'the first hop needs nothing');
+  assert.deepEqual(linkChainLayoutIds(chained, [two, three, four]), [2, 5, 3, 4]);
+  assert.deepEqual(layoutCacheTags(chained, [], [two, three, four]), ['exp-layout-1', 'exp-layout-2', 'exp-layout-5', 'exp-layout-3', 'exp-layout-4']);
+
+  const site = exampleSite()
+    .layout({ id: 40, identifier: 'brand', shared: true, zones: [{ identifier: 'logo', blocks: [{ id: 400, definition: 'html' }] }] })
+    .layout({ id: 41, identifier: 'chain', shared: true, zones: [{ identifier: 'header', linkedLayoutId: 40, linkedZone: 'logo' }] })
+    .layout({ id: 42, identifier: 'chained_page', zones: [{ identifier: 'header', linkedLayoutId: 41, linkedZone: 'header' }] });
+  const server = createMockServer({ site });
+  const fetched = await fetchLayout(clientOf(server), { id: 42 });
+  assert.deepEqual(zoneOf(fetched.layout as Layout, 'header')?.blocks.map((b) => b.id), [400], 'the server resolved the chain');
+  assert.deepEqual(fetched.linkedLayouts.map((l) => l.id), [41, 40]);
+  assert.ok(fetched.cacheTags.includes('exp-layout-40'));
+  const quick = await fetchLayout(clientOf(server), { id: 42 }, { followLinks: false });
+  assert.deepEqual(quick.linkedLayouts, []);
+  assert.ok(!quick.cacheTags.includes('exp-layout-40'));
 });

@@ -100,7 +100,30 @@ export function renderTree<C, TItem extends LayoutItem>(layout: Layout<TItem>, r
 const FIELD = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
 
 /**
- * The attributes that make a field of an item editable in the overlay: the content id and the field identifier, and
+ * How a field value is edited as text: `'text'` for a rich text value (an object with `text`, `html` or `xml`:
+ * ezxmltext, ezrichtext; written as plain text, a paragraph per block), `'raw'` for a string or number (written in
+ * the datatype's string format), `undefined` for anything else (not editable as text).
+ *
+ * @example
+ * ```ts
+ * import { fieldFormatOf } from '@exponentialcms/layouts';
+ *
+ * fieldFormatOf('Hello');               // 'raw'
+ * fieldFormatOf({ html: '<p>A</p>' });  // 'text'
+ * ```
+ */
+export function fieldFormatOf(value: unknown): 'raw' | 'text' | undefined {
+  if (typeof value === 'string' || typeof value === 'number') return 'raw';
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const v = value as Record<string, unknown>;
+    if (typeof v['text'] === 'string' || typeof v['html'] === 'string' || typeof v['xml'] === 'string') return 'text';
+  }
+  return undefined;
+}
+
+/**
+ * The attributes that make a field of an item editable in the overlay: the content id, the field identifier, its
+ * format (`data-exp-format`: `text` for rich text, `raw` otherwise; from the value, or `format`), and
  * `data-exp-inline="text"` for a field edited in place as plain text. Outside edit mode it gives `{}`, so a block
  * component can always spread it.
  *
@@ -113,16 +136,18 @@ const FIELD = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
  * import { fieldAttributes } from '@exponentialcms/layouts';
  *
  * <h2 {...fieldAttributes(item, 'title', { edit: true })}>{item.title}</h2>
- * // <h2 data-exp-content="51" data-exp-field="title" data-exp-inline="text">
+ * // <h2 data-exp-content="51" data-exp-field="title" data-exp-inline="text" data-exp-format="raw">
  * ```
  */
-export function fieldAttributes(item: Pick<LayoutItem, 'id'>, field: string, options: RenderOptions & { inline?: boolean } = {}): EditAttributes {
+export function fieldAttributes(item: LayoutItem, field: string, options: RenderOptions & { inline?: boolean; format?: 'raw' | 'text' } = {}): EditAttributes {
   if (!FIELD.test(field)) throw new TypeError(`fieldAttributes: "${field}" is not a field identifier`);
   if (options.edit !== true) return {};
+  const format = options.format ?? fieldFormatOf(item[field]);
   return {
     'data-exp-content': String(item.id),
     'data-exp-field': field,
     ...(options.inline === false ? {} : { 'data-exp-inline': 'text' }),
+    ...(format ? { 'data-exp-format': format } : {}),
   };
 }
 
