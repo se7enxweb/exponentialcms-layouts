@@ -44,7 +44,7 @@ const registry = createBlockRegistry({ blocks: { title: Title }, fallback: Unkno
 h(ExpLayout, { layout, registry });
 ```
 
-Svelte (copy `examples/svelte/*.svelte`; the package needs no Svelte compiler):
+Svelte 4, or Svelte 5 in its non-runes mode (copy `examples/svelte/*.svelte`; the package needs no Svelte compiler):
 
 ```svelte
 <script lang="ts">
@@ -70,10 +70,13 @@ Live edit (the editor window shows the page in a frame):
 ```ts
 // editor window
 import { createWriter } from '@exponentialcms/write';
+import { fetchLayout } from '@exponentialcms/layouts';
 import { createEditorBridge, createEditSession } from '@exponentialcms/layouts/edit';
 
-const session = createEditSession({ writer: createWriter(editorClient) });
-const bridge = createEditorBridge({ window, frame: () => frame.contentWindow, pageOrigin: 'https://www.example.com', session });
+const { layout } = await fetchLayout(editorClient, { urlAlias: 'fit-healthy' }, { items: 'name ... on ng_article { title intro { text } }' });
+const session = createEditSession({ writer: createWriter(editorClient), reader: editorClient });
+// edits are accepted only of fields of the layout the editor read itself
+const bridge = createEditorBridge({ window, frame: () => frame.contentWindow, pageOrigin: 'https://www.example.com', session, layout: layout! });
 frame.addEventListener('load', () => bridge.hello());
 publishButton.addEventListener('click', () => void bridge.publish());
 
@@ -98,16 +101,17 @@ document.body.append(overlay);
 | `zoneOf`, `childrenByPlaceholder`, `walkBlocks` | find zones, a container's children by placeholder, every block |
 | `createBlockRegistry({ blocks, fallback })` | components by `definition` or `definition:viewType`, with a fallback |
 | `isLinkedZone`, `zoneOwner`, `linkedLayoutIds` | zone linking: both halves, blocks of a linked zone belong to the shared layout |
-| `layoutCacheTags(layout, serverTags)` | the answer's tags plus `exp-layout-<id>` of the layout and its shared layouts |
+| `layoutCacheTags(layout, serverTags, linked)`, `linkChainLayoutIds` | the answer's tags plus `exp-layout-<id>` of the layout and every layout its link chains reach |
 | `layoutResponseHeaders(tags, { preview, cdn })` | `Cache-Control` and the CDN tag header; `private, no-store` for a preview |
 | `renderTree(layout, registry, { edit })` | the framework-neutral render tree with owners and edit attributes |
-| `fieldAttributes(item, field, { edit })`, `fieldText` | make a field editable in the overlay; read a field as text |
+| `fieldAttributes(item, field, { edit })`, `fieldFormatOf`, `fieldText` | make a field editable in the overlay (with its format); read a field as text |
 | `applyContentPatch`, `createLiveLayout` | apply live edits; the store the page re-renders from (a Svelte store too) |
 | `./react`: `Layout`, `Zone`, `UnknownBlock`, `useLiveLayout` | React components and the live hook |
 | `./vue`: `ExpLayout`, `ExpZone`, `UnknownBlock`, `useLiveLayout` | Vue components and the live ref |
 | `./svelte`: `svelteLayoutTree`, `liveLayoutStore` | the tree for `examples/svelte/Layout.svelte`, the store |
 | `./astro`: `astroLayoutData`, `attributeString`, `escapeHtml` | the tree, tags and headers for `examples/astro/Layout.astro` |
-| `./edit`: `createEditSession` | collects field edits, writes drafts (`updateContent(publish: false)`), publishes |
+| `./edit`: `createEditSession`, `PublishError`, `ConcurrentEditError` | collects field edits, writes drafts (`updateContent(publish: false)`), publishes, refuses over a concurrent publish |
+| `./edit`: `editableFields(layout, fields)` | the (content, field) pairs and formats the editor accepts |
 | `./edit`: `createEditorBridge`, `createPageBridge`, `createLocalChannel` | the two ends of `postMessage`, or one window |
 | `./edit`: `defineLiveEditElement(window)` | the `<exp-live-edit>` overlay with Publish and Discard |
 | `./edit`: `parsePageMessage`, `parseEditorMessage`, `checkOrigin`, `PROTOCOL` | the strict protocol |
@@ -123,10 +127,15 @@ and their publishing, a server-side preview of a layout draft, dynamic collectio
 ## Security
 
 - GraphQL values only as variables; item selections are checked (`checkSelection`).
-- Every renderer writes text, never HTML; the overlay reads `textContent`.
+- Every renderer writes text, never HTML; the overlay reads `textContent` and pastes plain text only.
 - `postMessage` goes only to the exact origin given (never `*`); a message is accepted only from that origin **and**
   that window, on the session's channel, and only if it has exactly the protocol's shape (an unknown key drops it, so
   no token can ride along). No message carries a token, key or password.
+- The editor does not trust the page: it accepts edits only of (content, field) pairs of the layout it read itself,
+  in the format it knows, at a bounded rate; a Publish asked by the page is off unless the editor allows it and
+  confirms each time. See [docs/design.md](docs/design.md#26-trust-boundary).
+- Before Publish the session checks that nobody published the content in between (with a `reader`), and refuses
+  with `ConcurrentEditError`.
 - The writer runs with the editor's rights; in a browser use the signed-in user's session or bearer token, never an
   API key. Preview and edit pages are `private, no-store` with no CDN tag header.
 
@@ -137,3 +146,7 @@ kernel pieces).
 
 Your choice of the GNU General Public License v2.0 or later, the GNU Lesser General Public License v2.1 or later, or the
 MIT License (`GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT`); see `LICENSE`. Copyright (C) Exponential Foundation and 7x.
+
+The peer packages this one works with (`@exponentialcms/client`, `@exponentialcms/query`, `@exponentialcms/write`,
+and React or Vue) come under their own licenses, which apply to them as you install them; the `@exponentialcms`
+packages are moving to the same three-way license.

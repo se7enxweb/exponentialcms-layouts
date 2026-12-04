@@ -28,13 +28,16 @@ type LayoutBlockParameter { name: String!  value: String }
 Facts that shape the SDK (from the kernel source, `kernel/classes/graphql/extensions/expgraphqllayouts*.php`, and the
 explayouts services):
 
-- **Published only.** `layout` answers status 2 rows only: never a draft, never a layout of the administration.
+- **Published only.** `layout` answers status 2 rows only: never a draft, never a layout of the administration
+  (a layout type of the group admin). It takes exactly one of `id`, `identifier`, `urlAlias`; an explicit `null` counts.
 - **`urlAlias` runs the real resolver** (`expLayoutsResolver::resolve()`, `''` is `home`), the same rules the site
   uses to lay out a page.
 - **Zone linking is resolved by the server.** A zone with `linked_layout_id` *and* `linked_zone_identifier` shows the
-  blocks of the zone of the shared layout (`expLayoutsZone::resolveSource()`, following chains, landing on the
-  published row). `LayoutZone.blocks` already are the shared blocks; `linkedLayoutId` / `linkedZone` say where they
-  come from. Both halves are needed: one half alone is not a link (`expLayoutsZone::isLinked()`).
+  blocks of the zone at the end of its link chain (`expLayoutsZone::resolveLinkedSource()`: a seen-list, a cycle or a
+  missing target stops at the last zone reached; the target layout need not be marked shared, though it normally is).
+  `LayoutZone.blocks` already are those blocks; `linkedLayoutId` / `linkedZone` give only the first hop, each as
+  stored (K14 asks for the end of the chain). Both halves are needed: one half alone is not a link
+  (`expLayoutsZone::isLinked()`).
 - **Blocks of a linked zone belong to the shared layout.** The SPA refuses every non-GET block route for a block of a
   published shared layout; it is edited by opening the shared layout. The SDK marks such blocks as not editable here.
 - **Containers.** A container block (`two_columns`, `column`, `three_columns` ...: `IsContainer=1`, `Placeholders[]`)
@@ -101,7 +104,8 @@ answer read with a preview token is `Cache-Control: private, no-store` and never
   sends what changed to the editor. It holds no credentials.
 - The **editor** owns the `EditSession`, the only part that writes. It debounces field edits, writes them as a draft,
   and sends the page a patch. The page applies the patch to its in-memory layout and re-renders: no reload.
-- **Publish** is a separate button (in the editor, or the overlay's toolbar asking the editor). It publishes the
+- **Publish** is a separate button of the editor (the overlay's toolbar button works only when the editor allows it
+  and confirms, see 2.6). It publishes the
   drafts of the session; nothing is published by editing.
 - The same session can run in one window (`createLocalChannel`), for a page that is its own editor.
 
@@ -125,6 +129,17 @@ drafts of the same session are left behind (there is no `discardDraft`, K2); the
 (`session.staleDrafts()`), and the editor of the administration can remove them. `publish()` publishes only the newest
 draft of each content. With K1 (`updateDraft`) the session writes into one draft instead; the switch is internal.
 
+Writes of one content run one at a time (saves and publishes in one chain per content). Edits typed while Publish
+runs are kept and go into the next draft; a draft is forgotten after Publish only if it is still the newest one and
+no edit came after it. When a `publishDraft` fails part way, `PublishError.results` lists what was published; the
+other drafts stay for the next Publish. Escape on a field never edited before drops it from the session
+(`revertField`): a content left without edits writes no draft, and a draft that held the field is not published.
+
+**Concurrent editors.** With a `reader`, the session reads `modified` of each content when it first edits it and
+again before Publish; when it changed (someone published in between), Publish refuses with `ConcurrentEditError`
+and publishes nothing. `modified` has a resolution of one second and the check and the publish are two requests, so
+this is a guard, not a lock: K13 asks the kernel for the real check.
+
 ### 2.4 Preview
 
 - **Live (no reload):** the patch the editor sends carries the field values the user typed, nothing else. The page
@@ -144,7 +159,8 @@ editor makes in `hello` and the page echoes. Messages:
 | editor -> page | `hello` | `channel` |
 | page -> editor | `ready` | `channel`, `layoutId?` |
 | page -> editor | `select` | `target` (contentId?, field?, blockId?) |
-| page -> editor | `field-input` | `contentId`, `field`, `value` |
+| page -> editor | `field-input` | `contentId`, `field`, `value`, `format?` (`RAW` or `TEXT`) |
+| page -> editor | `field-revert` | `contentId`, `field` (Escape: drop the field from the session) |
 | page -> editor | `publish-request`, `discard-request` | none |
 | editor -> page | `patch` | `contentId`, `fields` (`{ identifier: value }`) |
 | editor -> page | `saved` | `draft` (`contentId`, `version`, `status`) |
@@ -164,14 +180,51 @@ Rules, each enforced in code and tested:
   can ride along.
 - **No secrets:** no message type has a place for a token, key, cookie or password. The preview token never leaves
   the editor's server side; credentials stay with the session's writer.
-- **Text only:** values are rendered as text by every renderer; the overlay reads `textContent`.
+- **Text only:** values are rendered as text by every renderer; the overlay reads `textContent`, uses
+  `contenteditable="plaintext-only"` where the browser has it (else `true`), and pastes and drops plain text only.
+- **Format in the markup:** `fieldAttributes()` writes `data-exp-format` (`text` for rich text such as ezxmltext and
+  ezrichtext, `raw` otherwise) and the overlay sends it; the editor writes with the format of its own map and refuses
+  a message that names another one (`FORMAT_MISMATCH`). A patched rich text field stays a rich text value (`{ text }`).
+- **No echo under the caret:** the page holds back patches of the field being typed in until its edit ends, so the
+  framework does not render that element again while the user types; Escape shows the old value again (`restore`).
+- **Rate:** the editor takes at most `maxMessagesPerSecond` (60) messages a second from the page and drops the rest,
+  with one `RATE_LIMITED` error a second; a session edits at most `maxContents` (50) contents.
 
-### 2.6 Cache rules
+### 2.6 Trust boundary
+
+The editor trusts its own user, its own writer and the layout **it** read; it does not trust the page. The page is
+a public site that may render content of other authors (and so, in the worst case, script that got in through
+content), and it runs in another origin. So:
+
+- the editor accepts `field-input` only for (content, field) pairs present in the layout it fetched itself
+  (`editableFields(layout)`, or the `fields` it names), never for ids the page invents (`NOT_EDITABLE`);
+- the write format comes from the editor's map, not from the page;
+- a `publish-request` from the page is refused unless the editor turned on `pagePublish`, and then it still asks
+  `confirm()` each time; the editor's own Publish button is the normal way;
+- `select` only shows a form; `discard-request` only forgets the session's unsaved values;
+- the page never receives a credential, a preview token or an id it did not already show.
+
+A page that is its own editor (`createLocalChannel`) is one origin and one trust zone; there the page's Publish
+button publishes.
+
+### 2.7 Origins in practice
+
+- **Sandboxed frames:** an `<iframe sandbox>` without `allow-same-origin` has the origin `null`; `checkOrigin` refuses
+  it and the bridges ignore its messages. Frame the page without `sandbox`, or with `allow-scripts allow-same-origin`.
+- **Internationalized domain names:** origins are compared exactly as the browser reports them, which is the
+  punycode form (`https://xn--bcher-kva.example`). Pass that form; a Unicode origin is refused.
+- **Top-level pages:** for a page the editor opened in its own tab or window (not a frame), the page bridge's `parent`
+  is `window.opener`, and the editor's `frame()` returns the window `window.open()` gave. Open it without `noopener`,
+  or the page has no way back.
+- **Same origin:** editor and page on one origin still use the exact origin and the window check.
+
+### 2.8 Cache rules
 
 - A page in edit mode or preview is `Cache-Control: private, no-store` and sends no CDN tag header.
-- Published pages: `layoutCacheTags()` gives the tags of the answer plus local tags `exp-layout-<id>` (and of every
-  shared layout linked in). The kernel never purges the local tags (K8), so revalidate them with a TTL or your own hook
-  until it does.
+- Published pages: `layoutCacheTags()` gives the tags of the answer plus local tags `exp-layout-<id>` of the layout
+  and of every layout a linked zone reaches (link chains followed as the kernel follows them, with a seen-list;
+  `fetchLayout()` reads the layouts of the chain). The kernel never purges the local tags (K8), so revalidate them
+  with a TTL or your own hook until it does.
 
 ## Missing kernel pieces
 
@@ -193,6 +246,8 @@ schema (introspection) and enables a piece once the kernel has it.
 | K10 `setLayoutBlockItems` | `setLayoutBlockItems(layoutId: Int!, blockId: Int!, nodeIds: [Int!]!): LayoutBlockPayload` | add, remove and reorder manual items on the draft |
 | K11 `layoutBlockDefinitions` | `layoutBlockDefinitions: [LayoutBlockDefinition!]!` with `identifier name category isContainer placeholders viewTypes { identifier name } contentParameters hasCollection` | know which parameters a block has and which are editable |
 | K12 `blockUuid` | `LayoutBlock.uuid: String!` kept by `createDraft` and `publish` (or `publishedBlockId: Int` on a draft's block) | address the same block across draft and publish |
+| K13 `publishCheck` | `Content.currentVersion: Int!` and `publishDraft(id: Int!, version: Int!, expectedVersion: Int)` answering the error code `CONFLICT` when the published version is no longer `expectedVersion` | a real check for concurrent editors (the SDK compares `modified` before Publish: one-second resolution, two requests) |
+| K14 `zoneSource` | `LayoutZone.sourceLayoutId: Int` and `sourceZone: String`: the end of the link chain the kernel already resolves (`sourceZoneId`) | the owner of a linked zone's blocks after more than one hop, without reading every layout of the chain |
 
 None of these is built here: the kernel decides and builds them through its own gates. The SDK's guards and types
 follow these names, so adopting a piece is a small change.
@@ -200,16 +255,20 @@ follow these names, so adopting a piece is a small change.
 ## 3. Package shape
 
 - `@exponentialcms/layouts` (core): `layoutQuery()` (variables only, checked item selection, nested children to a
-  depth), `fetchLayout()`, the typed model (`Layout`, `LayoutZone`, `LayoutBlock`) and `toLayout()`,
-  `createBlockRegistry()` with a fallback, `isLinkedZone()` / `zoneOwner()` (zone linking per the kernel rules),
-  `layoutCacheTags()`, `layoutResponseHeaders()`, `renderTree()` (framework-neutral), `fieldAttributes()`, `applyContentPatch()`,
-  `createLiveLayout()` (a store; also a Svelte store).
-- `./react`, `./vue`: components (`Layout`, `Zone`, `Block`) and `useLiveLayout()`.
-- `./svelte`: the render tree and the store; a `.svelte` component in `examples/` (compiling it would need the Svelte
-  compiler).
-- `./astro`: `astroLayoutData()` (escaped attribute strings) and an `.astro` component in `examples/`.
-- `./edit`: the protocol, `createEditorBridge()`, `createPageBridge()`, `createLocalChannel()`, `createEditSession()`,
-  `defineLiveEditElement()`, `detectKernelPieces()`, `requireKernelPiece()`, `KernelPieceMissingError`.
+  depth), `fetchLayout()` (also reads the layouts of link chains), the typed model (`Layout`, `LayoutZone`,
+  `LayoutBlock`) and `toLayout()`, `createBlockRegistry()` with a fallback, `isLinkedZone()` / `zoneOwner()` /
+  `linkedLayoutIds()` (zone linking per the kernel rules), `linkChainLayoutIds()`, `layoutCacheTags()`,
+  `layoutResponseHeaders()`, `renderTree()` (framework-neutral), `fieldAttributes()`, `fieldFormatOf()`,
+  `fieldText()`, `applyContentPatch()`, `createLiveLayout()` (a store; also a Svelte store).
+- `./react`: `Layout`, `Zone`, `UnknownBlock` and `useLiveLayout()`. `./vue`: `ExpLayout`, `ExpZone`, `UnknownBlock`
+  and `useLiveLayout()`.
+- `./svelte`: `svelteLayoutTree()` and `liveLayoutStore()`; `.svelte` components in `examples/` (Svelte 4 and 5 in
+  its non-runes mode; compiling them needs the Svelte compiler, so the package ships none).
+- `./astro`: `astroLayoutData()`, `attributeString()`, `escapeHtml()` and `.astro` components in `examples/`.
+- `./edit`: the protocol (`parsePageMessage()`, `parseEditorMessage()`, `checkOrigin()`), `createEditorBridge()`,
+  `createPageBridge()`, `createLocalChannel()`, `createEditSession()` (with `PublishError`, `ConcurrentEditError`),
+  `editableFields()`, `defineLiveEditElement()`, `detectKernelPieces()`, `requireKernelPiece()`,
+  `KernelPieceMissingError`.
 
 ## 4. Open questions for the kernel
 
@@ -218,3 +277,6 @@ follow these names, so adopting a piece is a small change.
 2. Should `updateContent(publish:false)` reuse the user's newest draft of the same language (as the administration's
    edit view does when it offers "edit the existing draft")? That would make K1 a flag instead of a mutation.
 3. Which policy guards layout drafts over GraphQL: `explayouts_ui_api/edit`, or a new `explayouts/edit`?
+4. `layout(id: null)` (an explicit null, the only argument) passes the "exactly one" check and then falls through to
+   `layoutForPath(null)`, which answers the front page layout. Should an explicit null answer `null` (the mock does),
+   or be refused?

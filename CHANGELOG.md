@@ -23,3 +23,15 @@
   (`KernelPieceMissingError`, `detectKernelPieces()`).
 - Added: `docs/design.md`: what the kernel offers for layouts and drafts, the live edit flow, and the missing kernel
   pieces with proposed GraphQL signatures.
+- Updated: Live edit after review: writes of one content run one at a time and edits typed during Publish are kept;
+  a Publish that fails part way reports what was published (`PublishError`); a publish by someone else in between
+  is refused (`ConcurrentEditError`, with `reader`); Escape drops a field from the session (`revertField`,
+  `field-revert`); a session edits at most `maxContents` contents.
+- Updated: The editor does not trust the page: edits only of fields of the layout it read itself
+  (`editableFields`), in their format (`data-exp-format`, `format` of `field-input`, `fieldFormatOf`), at most
+  `maxMessagesPerSecond`, and Publish from the page only with `pagePublish` and its confirmation.
+- Updated: The page holds back patches of the field being typed in until the edit ends; a patched rich text field
+  stays rich text; the overlay falls back to `contenteditable="true"` and always pastes and drops plain text.
+- Updated: `fetchLayout()` follows link chains and `layoutCacheTags()` tags every layout they reach
+  (`linkChainLayoutIds()`); the kernel pieces `publishCheck` and `zoneSource` are proposed; the documentation covers
+  the trust boundary, null origins, punycode and `window.opener`.

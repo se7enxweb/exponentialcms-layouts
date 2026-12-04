@@ -114,8 +114,9 @@ passed, so they never become HTML attributes.
 ### Svelte
 
 The package ships no `.svelte` file, so it needs no Svelte compiler. Copy `examples/svelte/Layout.svelte` and
-`Block.svelte` (Svelte 4 and 5): they walk `svelteLayoutTree()`. A block component gets `block`, `edit`, `shared`,
-`placeholders`, and the children in its default slot. `liveLayoutStore(layout)` is a Svelte store (`$live`).
+`Block.svelte` (Svelte 4, or Svelte 5 in its non-runes mode: `export let`, `$:`, `<svelte:component>`): they walk
+`svelteLayoutTree()`. A block component gets `block`, `edit`, `shared`, `placeholders`, and the children in its
+default slot. `liveLayoutStore(layout)` is a Svelte store (`$live`).
 
 ### Astro
 
@@ -126,14 +127,17 @@ HTML by hand.
 
 ## 4. Shared layouts and linked zones
 
-A zone linked to a zone of a shared layout (a header, a footer) shows that zone's blocks; the server resolves the link.
-The SDK follows the kernel's rules:
+A zone linked to a zone of a shared layout (a header, a footer) shows that zone's blocks; the server resolves the link,
+through a chain of links if a linked zone links on (a cycle or a missing target stops at the last zone reached). The
+SDK follows the kernel's rules:
 
-- a zone is linked only when both `linkedLayoutId` and `linkedZone` are set (`isLinkedZone()`);
-- the blocks of a linked zone belong to the shared layout (`zoneOwner()` says which), so in edit mode they are marked
-  `data-exp-shared="true"`, never edited in place, and the editor gets `select` with `shared: true` (offer "edit the
-  header layout" there);
-- `linkedLayoutIds(layout)` lists the shared layouts a page uses.
+- a zone is linked only when both `linkedLayoutId` and `linkedZone` are set (`isLinkedZone()`); the API gives each half
+  as stored, so one half alone is possible and is no link;
+- the blocks of a linked zone belong to the layout they come from (`zoneOwner()` names the first hop), so in edit
+  mode they are marked `data-exp-shared="true"`, never edited in place, and the editor gets `select` with
+  `shared: true` (offer "edit the header layout" there);
+- `linkedLayoutIds(layout)` lists the first hops; `linkChainLayoutIds(layout, linkedLayouts)` every layout the chains
+  reach (`fetchLayout()` gives `linkedLayouts`).
 
 ## 5. Caching and revalidation
 
@@ -144,7 +148,8 @@ const headers = layoutResponseHeaders(cacheTags, { cdn: 'cloudflare', sMaxAge: 3
 ```
 
 - `cacheTags` from `fetchLayout()` are the purge tags of the items (`c`, `l`, `p`, `pl` ...) plus `exp-layout-<id>`
-  of the layout and of each shared layout it links in.
+  of the layout and of every layout its link chains reach. To find those, `fetchLayout()` reads the zones of each
+  layout of a chain (one small query each, at most 16); `followLinks: false` skips that and tags only the first hops.
 - Content changes are purged as with every SDK package: a webhook receiver (`createWebhookReceiver` of the client) and
   `tagsForEvent()` give the tags to purge.
 - The kernel names no layout tag and sends no event when a layout is published (kernel piece `layoutCacheTags`). Until
@@ -156,26 +161,31 @@ const headers = layoutResponseHeaders(cacheTags, { cdn: 'cloudflare', sMaxAge: 3
 ### How it fits together
 
 The editor window (your editing app, origin E) shows the page (origin P) in an iframe. The page renders in edit mode
-with the overlay; the editor holds the session that writes.
+with the overlay; the editor holds the session that writes, and the layout it read itself.
 
 1. The editor says `hello` when the frame loads; the page answers `ready`.
-2. The user clicks a text in the page: the overlay makes it editable in place and sends each change (`field-input`).
-3. The editor records it in the session and answers with a `patch`; the page applies it to its live layout and
-   re-renders. No reload.
+2. The user clicks a text in the page: the overlay makes it editable in place and sends each change (`field-input`,
+   with the field's format).
+3. The editor checks that the field is one of its layout (and its format), records it in the session and answers
+   with a `patch`; the page applies it to its live layout and re-renders, except the element the user types in, which
+   gets the value when the edit ends. No reload.
 4. After a pause (`debounceMs`, 800 ms) the session writes a draft (`updateContent` with `publish: false`) and the
    editor sends `saved`. The published page does not change.
-5. Publish (the editor's button, or the overlay's) publishes the newest draft of each content (`publishDraft`) and the
-   editor sends `published`. With a workflow, a draft may stay `PENDING` until it is approved.
+5. The editor's Publish button checks that nobody published the contents in between, then publishes the newest draft
+   of each content (`publishDraft`) and the editor sends `published`. With a workflow, a draft may stay `PENDING`
+   until it is approved.
 
 ### The editor window
 
 ```ts
 import { createClient, bearerToken } from '@exponentialcms/client';
 import { createWriter } from '@exponentialcms/write';
-import { createEditorBridge, createEditSession } from '@exponentialcms/layouts/edit';
+import { fetchLayout } from '@exponentialcms/layouts';
+import { ConcurrentEditError, createEditorBridge, createEditSession, PublishError } from '@exponentialcms/layouts/edit';
 
-const writer = createWriter(createClient({ url: 'https://www.example.com', auth: bearerToken(signedInUserToken) }));
-const session = createEditSession({ writer, language: 'eng-GB' });
+const client = createClient({ url: 'https://www.example.com', auth: bearerToken(signedInUserToken) });
+const { layout } = await fetchLayout(client, { urlAlias: 'fit-healthy' }, { items: 'name ... on ng_article { title short_title intro { text } }' });
+const session = createEditSession({ writer: createWriter(client), reader: client, language: 'eng-GB' });
 
 const frame = document.querySelector<HTMLIFrameElement>('#page')!;
 const bridge = createEditorBridge({
@@ -183,15 +193,26 @@ const bridge = createEditorBridge({
   frame: () => frame.contentWindow,
   pageOrigin: 'https://www.example.com',
   session,
+  layout: layout!,                                  // only fields of these items, in their own formats
+  // fields: { title: 'RAW', intro: 'TEXT' },       // or name the editable fields
+  // pagePublish: { confirm: () => window.confirm('Publish the changes?') },   // let the overlay's button publish
   onSelect: (target) => showForm(target),           // target.shared: offer "edit the shared layout"
   onError: (error) => console.error(error),
 });
 frame.addEventListener('load', () => bridge.hello());
-document.querySelector('#publish')!.addEventListener('click', () => void bridge.publish());
+document.querySelector('#publish')!.addEventListener('click', async () => {
+  try {
+    await bridge.publish();
+  } catch (error) {
+    if (error instanceof ConcurrentEditError) alert('Someone published these pages meanwhile; reload to see their version.');
+    else if (error instanceof PublishError) console.warn('published only', error.results);
+  }
+});
 ```
 
 The writer runs with the user's rights: a bearer token of the signed-in editor, or a client that talks to your own
-server route which forwards with the user's session. Never put an API key into browser code.
+server route which forwards with the user's session. Never put an API key into browser code. `reader` (any client
+that may read the contents) turns on the check for concurrent editors.
 
 ### The page in the frame
 
@@ -214,15 +235,25 @@ function Page() {
 }
 ```
 
-In block components, spread `fieldAttributes(item, 'title', { edit })` on the element of each editable text field.
-Use `{ inline: false }` for a field that should only be selected (to open a form in the editor), and
-`data-exp-multiline="true"` on an element where Enter adds a line instead of ending the edit.
+In block components, spread `fieldAttributes(item, 'title', { edit })` on the element of each editable text field;
+it writes `data-exp-format` from the value (`text` for rich text, `raw` otherwise). Use `{ inline: false }` for a
+field that should only be selected (to open a form in the editor), and `data-exp-multiline="true"` on an element
+where Enter adds a line instead of ending the edit. Show values with `fieldText(item, field)`: a patched rich text
+field is `{ text }`.
+
+In place, the overlay uses `contenteditable="plaintext-only"` where the browser supports it and `true` elsewhere
+(`defineLiveEditElement(window, { plaintextOnly })` to choose); paste and drop insert plain text only. Escape gives
+the field its text back; a field not edited before is dropped from the session, so no draft holds it.
+
+For a page the editor opened in a tab of its own instead of a frame, use `parent: window.opener` (and in the editor,
+`frame: () => openedWindow`).
 
 Vue: `useLiveLayout(live)` gives a shallow ref. Svelte: `liveLayoutStore(layout)` is the store (`$live`).
 
 ### One window
 
-For a page that is its own editor (an editor signed in on the site itself), skip the frame:
+For a page that is its own editor (an editor signed in on the site itself), skip the frame; here the overlay's
+Publish button publishes:
 
 ```ts
 import { createLocalChannel } from '@exponentialcms/layouts/edit';
@@ -237,12 +268,26 @@ origin **and** that window (`frame.contentWindow`, `window.parent`), on the chan
 its shape is exact: an unknown type or key, a mistyped field or a value over 64 KiB drops it. No message has a place
 for a token or key. Values are plain text; every renderer shows them as text.
 
+The editor does not trust the page: it refuses edits of fields that are not in its layout (`NOT_EDITABLE`), a format
+other than the field's (`FORMAT_MISMATCH`), more than 60 messages a second (`RATE_LIMITED`), and Publish from the page
+unless `pagePublish` allows and confirms it (`PUBLISH_FROM_PAGE_OFF`). A session edits at most 50 contents.
+
+Origins:
+
+- a sandboxed frame without `allow-same-origin` has the origin `null` and is refused: frame the page without
+  `sandbox`, or with `allow-scripts allow-same-origin`;
+- a domain name with non-ASCII letters is compared in its punycode form (`https://xn--bcher-kva.example`), as the
+  browser reports it; pass that form;
+- a page opened with `noopener` has no `window.opener` and cannot answer.
+
 ### What the session does on today's API
 
 Each `updateContent(publish: false)` makes a new version from the published one, so the session sends every pending
 value of a content with each save; the newest draft holds every edit, and `publish()` publishes only that one. The
-drafts it replaced are listed by `session.staleDrafts()`; remove them in the administration until the kernel offers
-`discardDraft`. Discard forgets the session's edits (the page shows the published values again).
+drafts it replaced or dropped are listed by `session.staleDrafts()`; remove them in the administration until the
+kernel offers `discardDraft`. Writes of one content run one at a time; edits typed while Publish runs are kept for the
+next draft. If one `publishDraft` fails, `PublishError.results` says what was published and the rest stay drafts.
+Discard forgets the session's edits (the page shows the published values again).
 
 ### Not available until the kernel offers it
 
@@ -253,6 +298,7 @@ These throw `KernelPieceMissingError` (with `piece` and the proposed `signature`
 | `session.setBlockParameter()` (a block's title, text, view type) | `createLayoutDraft`, `updateLayoutBlock` |
 | `session.publishLayout()` | `publishLayout` |
 | `session.discardDrafts()` | `discardDraft` |
+| a server-side check for concurrent editors (today: `modified` compared before Publish) | `publishCheck` |
 
 `detectKernelPieces(client)` reads the schema (with a user or key that may introspect) and gives the pieces a site
 offers; pass them as `createEditSession({ pieces })`. See [design.md](design.md#missing-kernel-pieces) for the full
