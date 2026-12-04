@@ -1,0 +1,158 @@
+{
+  "name": "@exponentialcms/layouts",
+  "version": "1.0.0",
+  "description": "Exponential Layouts (the page builder of the Exponential CMS) in React, Vue, Svelte and Astro: a typed layout, zone and block model, a block registry, zone linking and cache tags; and a click-to-edit overlay that writes drafts, updates the preview over postMessage without a reload, and publishes with a separate Publish button.",
+  "keywords": [
+    "exponential",
+    "exponential-cms",
+    "layouts",
+    "page-builder",
+    "live-edit",
+    "react",
+    "vue",
+    "svelte",
+    "astro",
+    "headless",
+    "typescript"
+  ],
+  "homepage": "https://github.com/se7enxweb/exponentialcms-layouts#readme",
+  "bugs": "https://github.com/se7enxweb/exponentialcms-layouts/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/se7enxweb/exponentialcms-layouts.git"
+  },
+  "license": "GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT",
+  "author": "Exponential Foundation and 7x <info@se7enx.com>",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/esm/react.d.ts",
+        "default": "./dist/esm/react.js"
+      },
+      "require": {
+        "types": "./dist/cjs/react.d.ts",
+        "default": "./dist/cjs/react.js"
+      }
+    },
+    "./vue": {
+      "import": {
+        "types": "./dist/esm/vue.d.ts",
+        "default": "./dist/esm/vue.js"
+      },
+      "require": {
+        "types": "./dist/cjs/vue.d.ts",
+        "default": "./dist/cjs/vue.js"
+      }
+    },
+    "./svelte": {
+      "import": {
+        "types": "./dist/esm/svelte.d.ts",
+        "default": "./dist/esm/svelte.js"
+      },
+      "require": {
+        "types": "./dist/cjs/svelte.d.ts",
+        "default": "./dist/cjs/svelte.js"
+      }
+    },
+    "./astro": {
+      "import": {
+        "types": "./dist/esm/astro.d.ts",
+        "default": "./dist/esm/astro.js"
+      },
+      "require": {
+        "types": "./dist/cjs/astro.d.ts",
+        "default": "./dist/cjs/astro.js"
+      }
+    },
+    "./edit": {
+      "import": {
+        "types": "./dist/esm/edit/index.d.ts",
+        "default": "./dist/esm/edit/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/edit/index.d.ts",
+        "default": "./dist/cjs/edit/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "docs",
+    "examples",
+    "README.md",
+    "LICENSE",
+    "LICENSE-GPL-2.0",
+    "LICENSE-LGPL-2.1",
+    "LICENSE-MIT",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/clean.mjs dist && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node scripts/cjs-package.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "pretest": "node scripts/clean.mjs build-test && tsc -p tsconfig.test.json",
+    "test": "node scripts/run-tests.mjs build-test/test",
+    "test:contract": "node scripts/clean.mjs build-test && tsc -p tsconfig.test.json && node scripts/run-tests.mjs build-test/contract",
+    "check:cjs": "node scripts/check-cjs.mjs",
+    "prepare": "npm run build",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "@exponentialcms/client": "^1.0.0",
+    "@exponentialcms/query": "^1.0.0",
+    "@exponentialcms/write": "^1.0.0",
+    "react": ">=18",
+    "vue": "^3.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@exponentialcms/write": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#024a0a471b55f93ee44b5b6167506720a592f3c4",
+    "@exponentialcms/mock": "github:se7enxweb/exponentialcms-mock#454c5fa11cc06e6401fc3c70e5ef9e70e59dff94",
+    "@exponentialcms/query": "github:se7enxweb/exponentialcms-query#314875af37e711c5534298ac2bdf4ec7089c0bf5",
+    "@exponentialcms/write": "github:se7enxweb/exponentialcms-write#60ef9930249c37b6d74d71c9e7ed21d2b21a322d",
+    "@types/node": "^20.19.43",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.16.0",
+    "linkedom": "^0.18.12",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vue": "^3.5.47"
+  }
+}

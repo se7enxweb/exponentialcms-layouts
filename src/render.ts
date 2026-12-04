@@ -1,0 +1,147 @@
+/**
+ * The framework-neutral render tree of a layout (each block with its component, its owner and its edit attributes),
+ * and the `data-exp-*` attributes the live edit overlay reads.
+ */
+
+import { zoneOwner, type ZoneOwner } from './links.js';
+import type { Layout, LayoutBlock, LayoutItem, LayoutZone } from './model.js';
+import type { BlockRegistry } from './registry.js';
+
+/** The attributes of an element, as strings. */
+export type EditAttributes = Record<string, string>;
+
+/** Options of rendering: `edit` adds the `data-exp-*` attributes of the overlay. */
+export interface RenderOptions {
+  edit?: boolean;
+}
+
+/** A block of the render tree. */
+export interface RenderBlockNode<C, TItem extends LayoutItem = LayoutItem> {
+  /** A stable key for lists: `b<id>`. */
+  key: string;
+  block: LayoutBlock<TItem>;
+  component: C;
+  /** The layout and zone the block belongs to. */
+  owner: ZoneOwner;
+  /** It may be edited through this layout (false for blocks of a shared layout). */
+  editable: boolean;
+  /** The attributes of the block's element (empty outside edit mode). */
+  attributes: EditAttributes;
+  /** The children of a container, by placeholder. */
+  placeholders: Record<string, RenderBlockNode<C, TItem>[]>;
+  /** The children in their order. */
+  children: RenderBlockNode<C, TItem>[];
+}
+
+/** A zone of the render tree. */
+export interface RenderZoneNode<C, TItem extends LayoutItem = LayoutItem> {
+  key: string;
+  zone: LayoutZone<TItem>;
+  owner: ZoneOwner;
+  attributes: EditAttributes;
+  blocks: RenderBlockNode<C, TItem>[];
+}
+
+/** The render tree of a layout. */
+export interface RenderTree<C, TItem extends LayoutItem = LayoutItem> {
+  layout: Layout<TItem>;
+  attributes: EditAttributes;
+  zones: RenderZoneNode<C, TItem>[];
+  /** The zones by identifier. */
+  zone(identifier: string): RenderZoneNode<C, TItem> | undefined;
+}
+
+function blockNode<C, TItem extends LayoutItem>(block: LayoutBlock<TItem>, owner: ZoneOwner, registry: BlockRegistry<C>, edit: boolean): RenderBlockNode<C, TItem> {
+  const children = block.children.map((child) => blockNode(child, owner, registry, edit));
+  const placeholders: Record<string, RenderBlockNode<C, TItem>[]> = Object.create(null) as Record<string, RenderBlockNode<C, TItem>[]>;
+  for (const child of children) (placeholders[child.block.placeholder ?? ''] ??= []).push(child);
+  const attributes: EditAttributes = edit
+    ? {
+        'data-exp-block': String(block.id),
+        'data-exp-definition': block.definition,
+        'data-exp-owner': String(owner.layoutId),
+        ...(owner.shared ? { 'data-exp-shared': 'true' } : {}),
+      }
+    : {};
+  return { key: `b${block.id}`, block, component: registry.resolve(block), owner, editable: !owner.shared, attributes, placeholders, children };
+}
+
+/**
+ * Builds the render tree of a layout: every zone and block with its component from the registry, the owner of its
+ * blocks (a linked zone's blocks belong to the shared layout and are not editable here), the children of containers
+ * by placeholder, and in edit mode the `data-exp-*` attributes of the overlay. The Svelte and Astro helpers and both
+ * component sets render from it.
+ *
+ * @example
+ * ```ts
+ * import { createBlockRegistry, renderTree } from '@exponentialcms/layouts';
+ *
+ * const tree = renderTree(layout, createBlockRegistry({ blocks: { title: 'title' }, fallback: 'unknown' }));
+ * for (const zone of tree.zones) for (const node of zone.blocks) console.log(node.component, node.block.id);
+ * ```
+ */
+export function renderTree<C, TItem extends LayoutItem>(layout: Layout<TItem>, registry: BlockRegistry<C>, options: RenderOptions = {}): RenderTree<C, TItem> {
+  const edit = options.edit === true;
+  const zones = layout.zones.map((zone) => {
+    const owner = zoneOwner(layout, zone);
+    const attributes: EditAttributes = edit
+      ? { 'data-exp-zone': zone.identifier, 'data-exp-owner': String(owner.layoutId), ...(owner.shared ? { 'data-exp-shared': 'true' } : {}) }
+      : {};
+    return { key: `z${zone.identifier}`, zone, owner, attributes, blocks: zone.blocks.map((block) => blockNode(block, owner, registry, edit)) };
+  });
+  return {
+    layout,
+    attributes: edit ? { 'data-exp-layout': String(layout.id) } : {},
+    zones,
+    zone: (identifier) => zones.find((z) => z.zone.identifier === identifier),
+  };
+}
+
+const FIELD = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
+
+/**
+ * The attributes that make a field of an item editable in the overlay: the content id and the field identifier, and
+ * `data-exp-inline="text"` for a field edited in place as plain text. Outside edit mode it gives `{}`, so a block
+ * component can always spread it.
+ *
+ * @param item - The item (its `id` is the content object id).
+ * @param field - The attribute identifier (`title`, `short_title`, `intro`).
+ * @throws TypeError for an identifier that is not letters, digits, `_` or `-`.
+ *
+ * @example
+ * ```tsx
+ * import { fieldAttributes } from '@exponentialcms/layouts';
+ *
+ * <h2 {...fieldAttributes(item, 'title', { edit: true })}>{item.title}</h2>
+ * // <h2 data-exp-content="51" data-exp-field="title" data-exp-inline="text">
+ * ```
+ */
+export function fieldAttributes(item: Pick<LayoutItem, 'id'>, field: string, options: RenderOptions & { inline?: boolean } = {}): EditAttributes {
+  if (!FIELD.test(field)) throw new TypeError(`fieldAttributes: "${field}" is not a field identifier`);
+  if (options.edit !== true) return {};
+  return {
+    'data-exp-content': String(item.id),
+    'data-exp-field': field,
+    ...(options.inline === false ? {} : { 'data-exp-inline': 'text' }),
+  };
+}
+
+/**
+ * Reads a field of an item as text for display: a string as it is, a number or boolean as text, a rich text value as
+ * its `text` (or nothing), anything else as `''`. Patched values (live edit) are always strings.
+ *
+ * @example
+ * ```ts
+ * import { fieldText } from '@exponentialcms/layouts';
+ *
+ * fieldText({ id: 51, title: 'Hello' }, 'title');                 // 'Hello'
+ * fieldText({ id: 51, intro: { text: 'A story.' } }, 'intro');    // 'A story.'
+ * ```
+ */
+export function fieldText(item: LayoutItem, field: string): string {
+  const value = item[field];
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value && typeof value === 'object' && typeof (value as { text?: unknown }).text === 'string') return (value as { text: string }).text;
+  return '';
+}

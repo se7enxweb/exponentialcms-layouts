@@ -1,0 +1,21 @@
+---
+/**
+ * One block: its wrapper with the edit attributes, its component from the registry (an Astro, React, Vue ...
+ * component), and its children (a container) rendered by this component again (Astro.self).
+ */
+import type { RenderBlockNode } from '@exponentialcms/layouts';
+
+interface Props {
+  node: RenderBlockNode<(props: Record<string, unknown>) => unknown>;
+  edit: boolean;
+}
+
+const { node, edit } = Astro.props;
+const Component = node.component;
+---
+
+<div class={`exp-block exp-block-${node.block.definition}`} {...node.attributes}>
+  <Component block={node.block} edit={edit} shared={!node.editable} placeholders={node.placeholders}>
+    {node.children.map((child) => <Astro.self node={child} edit={edit} />)}
+  </Component>
+</div>

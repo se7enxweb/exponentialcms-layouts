@@ -1,0 +1,139 @@
+# @exponentialcms/layouts
+
+[![CI](https://github.com/se7enxweb/exponentialcms-layouts/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-layouts/actions/workflows/ci.yml)
+
+Exponential Layouts, the page builder of [Exponential](https://github.com/se7enxweb/exponential), in React, Vue, Svelte
+and Astro: a typed layout, zone and block model, a block component registry with a fallback, zone linking as the
+kernel defines it, and cache tags. With `./edit`: a click-to-edit overlay that writes **drafts**, updates the page over
+`postMessage` **without a reload**, and publishes only with a separate **Publish** button.
+
+> Status: 1.0.0, not published yet. Peers: `@exponentialcms/client`, `@exponentialcms/query`; optional
+> `@exponentialcms/write` (live edit), `react` (`./react`), `vue` (`./vue`).
+
+```sh
+npm install @exponentialcms/layouts @exponentialcms/client @exponentialcms/query
+```
+
+## Quick start
+
+```ts
+import { createClient } from '@exponentialcms/client';
+import { createBlockRegistry, fetchLayout } from '@exponentialcms/layouts';
+
+const client = createClient({ url: 'https://www.example.com' });
+const { layout, cacheTags } = await fetchLayout(client, { urlAlias: 'fit-healthy' }, { items: 'name url ... on ng_article { title }' });
+```
+
+React:
+
+```tsx
+import { Layout, UnknownBlock, type BlockProps } from '@exponentialcms/layouts/react';
+
+function Title({ block }: BlockProps) { return <h1>{block.parameters['title']}</h1>; }
+const registry = createBlockRegistry({ blocks: { title: Title, 'list:grid': Grid }, fallback: UnknownBlock });
+
+<Layout layout={layout} registry={registry} />;
+```
+
+Vue:
+
+```ts
+import { ExpLayout, UnknownBlock } from '@exponentialcms/layouts/vue';
+
+const registry = createBlockRegistry({ blocks: { title: Title }, fallback: UnknownBlock });
+h(ExpLayout, { layout, registry });
+```
+
+Svelte (copy `examples/svelte/*.svelte`; the package needs no Svelte compiler):
+
+```svelte
+<script lang="ts">
+  import { liveLayoutStore } from '@exponentialcms/layouts/svelte';
+  import Layout from './Layout.svelte';
+  export let layout;
+  const live = liveLayoutStore(layout);
+</script>
+<Layout layout={$live} {registry} />
+```
+
+Astro (copy `examples/astro/*.astro`; it also sets the cache headers):
+
+```astro
+---
+const { layout, cacheTags } = await fetchLayout(client, { urlAlias: Astro.params.path ?? '' });
+---
+{layout && <Layout layout={layout} registry={registry} cacheTags={cacheTags} />}
+```
+
+Live edit (the editor window shows the page in a frame):
+
+```ts
+// editor window
+import { createWriter } from '@exponentialcms/write';
+import { createEditorBridge, createEditSession } from '@exponentialcms/layouts/edit';
+
+const session = createEditSession({ writer: createWriter(editorClient) });
+const bridge = createEditorBridge({ window, frame: () => frame.contentWindow, pageOrigin: 'https://www.example.com', session });
+frame.addEventListener('load', () => bridge.hello());
+publishButton.addEventListener('click', () => void bridge.publish());
+
+// the page, in edit mode
+import { createLiveLayout } from '@exponentialcms/layouts';
+import { createPageBridge, defineLiveEditElement, type LiveEditElement } from '@exponentialcms/layouts/edit';
+
+const live = createLiveLayout(layout);           // render with useLiveLayout(live) and edit={true}
+defineLiveEditElement(window);
+const overlay = document.createElement('exp-live-edit') as LiveEditElement;
+overlay.channel = createPageBridge({ window, parent: window.parent, editorOrigin: 'https://editor.example.com', live });
+document.body.append(overlay);
+```
+
+## API
+
+| Export | What it does |
+| --- | --- |
+| `layoutQuery(by, { items, depth })` | the layout query; the lookup only as a variable, the item selection checked |
+| `fetchLayout(client, by, options)` | reads a layout: `{ layout, cacheTags }` (typed model) |
+| `toLayout(raw)` | the typed model from an API answer (parameters as an object, blocks in order) |
+| `zoneOf`, `childrenByPlaceholder`, `walkBlocks` | find zones, a container's children by placeholder, every block |
+| `createBlockRegistry({ blocks, fallback })` | components by `definition` or `definition:viewType`, with a fallback |
+| `isLinkedZone`, `zoneOwner`, `linkedLayoutIds` | zone linking: both halves, blocks of a linked zone belong to the shared layout |
+| `layoutCacheTags(layout, serverTags)` | the answer's tags plus `exp-layout-<id>` of the layout and its shared layouts |
+| `layoutResponseHeaders(tags, { preview, cdn })` | `Cache-Control` and the CDN tag header; `private, no-store` for a preview |
+| `renderTree(layout, registry, { edit })` | the framework-neutral render tree with owners and edit attributes |
+| `fieldAttributes(item, field, { edit })`, `fieldText` | make a field editable in the overlay; read a field as text |
+| `applyContentPatch`, `createLiveLayout` | apply live edits; the store the page re-renders from (a Svelte store too) |
+| `./react`: `Layout`, `Zone`, `UnknownBlock`, `useLiveLayout` | React components and the live hook |
+| `./vue`: `ExpLayout`, `ExpZone`, `UnknownBlock`, `useLiveLayout` | Vue components and the live ref |
+| `./svelte`: `svelteLayoutTree`, `liveLayoutStore` | the tree for `examples/svelte/Layout.svelte`, the store |
+| `./astro`: `astroLayoutData`, `attributeString`, `escapeHtml` | the tree, tags and headers for `examples/astro/Layout.astro` |
+| `./edit`: `createEditSession` | collects field edits, writes drafts (`updateContent(publish: false)`), publishes |
+| `./edit`: `createEditorBridge`, `createPageBridge`, `createLocalChannel` | the two ends of `postMessage`, or one window |
+| `./edit`: `defineLiveEditElement(window)` | the `<exp-live-edit>` overlay with Publish and Discard |
+| `./edit`: `parsePageMessage`, `parseEditorMessage`, `checkOrigin`, `PROTOCOL` | the strict protocol |
+| `./edit`: `detectKernelPieces`, `KernelPieceMissingError`, `KERNEL_PIECES` | the guards of what the kernel does not offer yet |
+
+## What works today, and what waits for the kernel
+
+Works: rendering every published layout, linked zones, containers and manual collections; inline editing of the text
+fields of a block's items as drafts; the live preview without a reload; Publish. Waits for the kernel (each guarded,
+see [docs/design.md](docs/design.md#missing-kernel-pieces)): editing block parameters and view types, layout drafts
+and their publishing, a server-side preview of a layout draft, dynamic collections, layout cache tags and events.
+
+## Security
+
+- GraphQL values only as variables; item selections are checked (`checkSelection`).
+- Every renderer writes text, never HTML; the overlay reads `textContent`.
+- `postMessage` goes only to the exact origin given (never `*`); a message is accepted only from that origin **and**
+  that window, on the session's channel, and only if it has exactly the protocol's shape (an unknown key drops it, so
+  no token can ride along). No message carries a token, key or password.
+- The writer runs with the editor's rights; in a browser use the signed-in user's session or bearer token, never an
+  API key. Preview and edit pages are `private, no-store` with no CDN tag header.
+
+More: [docs/guide.md](docs/guide.md) (the how-to) and [docs/design.md](docs/design.md) (the research and the missing
+kernel pieces).
+
+## License
+
+Your choice of the GNU General Public License v2.0 or later, the GNU Lesser General Public License v2.1 or later, or the
+MIT License (`GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT`); see `LICENSE`. Copyright (C) Exponential Foundation and 7x.

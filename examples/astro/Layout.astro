@@ -1,0 +1,31 @@
+---
+/**
+ * A layout of Exponential Layouts in Astro, from @exponentialcms/layouts/astro. It sets the response headers too:
+ * the cache tags of a public page, or `private, no-store` in edit mode. Copy it and Block.astro into your app.
+ *
+ *   const { layout, cacheTags } = await fetchLayout(client, { urlAlias: Astro.params.path ?? '' });
+ *   {layout && <Layout layout={layout} registry={registry} cacheTags={cacheTags} />}
+ */
+import type { BlockRegistry, Layout as LayoutModel } from '@exponentialcms/layouts';
+import { astroLayoutData } from '@exponentialcms/layouts/astro';
+import Block from './Block.astro';
+
+interface Props {
+  layout: LayoutModel;
+  registry: BlockRegistry<(props: Record<string, unknown>) => unknown>;
+  cacheTags?: string[];
+  edit?: boolean;
+}
+
+const { layout, registry, cacheTags = [], edit = false } = Astro.props;
+const data = astroLayoutData(layout, registry, cacheTags, { edit, cdn: 'cloudflare' });
+for (const [name, value] of Object.entries(data.headers)) Astro.response.headers.set(name, value);
+---
+
+<div class="exp-layout" {...data.tree.attributes}>
+  {data.tree.zones.map((zone) => (
+    <div class={`exp-zone exp-zone-${zone.zone.identifier}`} {...zone.attributes}>
+      {zone.blocks.map((node) => <Block node={node} edit={edit} />)}
+    </div>
+  ))}
+</div>
