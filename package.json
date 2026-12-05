@@ -139,20 +139,20 @@
     "access": "public"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
+    "@eslint/js": "10.0.1",
     "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#024a0a471b55f93ee44b5b6167506720a592f3c4",
     "@exponentialcms/mock": "github:se7enxweb/exponentialcms-mock#a09546adddcbfe21f9d62216d8ce52c344960abb",
     "@exponentialcms/query": "github:se7enxweb/exponentialcms-query#314875af37e711c5534298ac2bdf4ec7089c0bf5",
     "@exponentialcms/write": "github:se7enxweb/exponentialcms-write#60ef9930249c37b6d74d71c9e7ed21d2b21a322d",
-    "@types/node": "^20.19.43",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "eslint": "^10.16.0",
-    "linkedom": "^0.18.12",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.74.0",
-    "vue": "^3.5.47"
+    "@types/node": "20.19.43",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "eslint": "10.16.0",
+    "linkedom": "0.18.15",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vue": "3.5.47"
   }
 }
