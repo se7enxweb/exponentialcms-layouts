@@ -139,7 +139,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#024a0a471b55f93ee44b5b6167506720a592f3c4",
+    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#33e7880b78b978366a4197ec7fde26252299e6f7",
     "@exponentialcms/mock": "github:se7enxweb/exponentialcms-mock#a09546adddcbfe21f9d62216d8ce52c344960abb",
     "@exponentialcms/query": "github:se7enxweb/exponentialcms-query#314875af37e711c5534298ac2bdf4ec7089c0bf5",
     "@exponentialcms/write": "github:se7enxweb/exponentialcms-write#60ef9930249c37b6d74d71c9e7ed21d2b21a322d",
