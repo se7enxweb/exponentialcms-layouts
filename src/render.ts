@@ -7,15 +7,47 @@ import { zoneOwner, type ZoneOwner } from './links.js';
 import type { Layout, LayoutBlock, LayoutItem, LayoutZone } from './model.js';
 import type { BlockRegistry } from './registry.js';
 
-/** The attributes of an element, as strings. */
+/**
+ * The attributes of an element, as strings.
+ *
+ * @example
+ * ```ts
+ * import { fieldAttributes, type EditAttributes } from '@exponentialcms/layouts';
+ *
+ * const item = layout.zones[0]?.blocks[0]?.items[0];
+ * const attributes: EditAttributes = item ? fieldAttributes(item, 'title', { edit: true }) : {};
+ * ```
+ */
 export type EditAttributes = Record<string, string>;
 
-/** Options of rendering: `edit` adds the `data-exp-*` attributes of the overlay. */
+/**
+ * Options of rendering: `edit` adds the `data-exp-*` attributes of the overlay.
+ *
+ * @example
+ * ```ts
+ * import { renderTree, type RenderOptions } from '@exponentialcms/layouts';
+ *
+ * const options: RenderOptions = { edit: isPreview };
+ * const tree = renderTree(layout, registry, options);
+ * ```
+ */
 export interface RenderOptions {
   edit?: boolean;
 }
 
-/** A block of the render tree. */
+/**
+ * A block of the render tree.
+ *
+ * @example
+ * ```ts
+ * import { renderTree, type RenderBlockNode } from '@exponentialcms/layouts';
+ *
+ * function count(nodes: RenderBlockNode<unknown>[]): number {
+ *   return nodes.reduce((n, node) => n + 1 + count(node.children), 0);
+ * }
+ * const blocks = renderTree(layout, registry).zones.reduce((n, zone) => n + count(zone.blocks), 0);
+ * ```
+ */
 export interface RenderBlockNode<C, TItem extends LayoutItem = LayoutItem> {
   /** A stable key for lists: `b<id>`. */
   key: string;
@@ -33,7 +65,17 @@ export interface RenderBlockNode<C, TItem extends LayoutItem = LayoutItem> {
   children: RenderBlockNode<C, TItem>[];
 }
 
-/** A zone of the render tree. */
+/**
+ * A zone of the render tree.
+ *
+ * @example
+ * ```ts
+ * import { renderTree, type RenderZoneNode } from '@exponentialcms/layouts';
+ *
+ * const main: RenderZoneNode<unknown> | undefined = renderTree(layout, registry).zone('main');
+ * console.log(main?.owner.shared, main?.blocks.length);
+ * ```
+ */
 export interface RenderZoneNode<C, TItem extends LayoutItem = LayoutItem> {
   key: string;
   zone: LayoutZone<TItem>;
@@ -42,7 +84,17 @@ export interface RenderZoneNode<C, TItem extends LayoutItem = LayoutItem> {
   blocks: RenderBlockNode<C, TItem>[];
 }
 
-/** The render tree of a layout. */
+/**
+ * The render tree of a layout.
+ *
+ * @example
+ * ```ts
+ * import { renderTree, type RenderTree } from '@exponentialcms/layouts';
+ *
+ * const tree: RenderTree<unknown> = renderTree(layout, registry, { edit: false });
+ * for (const zone of tree.zones) console.log(zone.key, zone.blocks.map((b) => b.block.definition));
+ * ```
+ */
 export interface RenderTree<C, TItem extends LayoutItem = LayoutItem> {
   layout: Layout<TItem>;
   attributes: EditAttributes;
@@ -133,9 +185,9 @@ export function fieldFormatOf(value: unknown): 'raw' | 'text' | undefined {
  *
  * @example
  * ```tsx
- * import { fieldAttributes } from '@exponentialcms/layouts';
+ * import { fieldAttributes, fieldText, type LayoutItem } from '@exponentialcms/layouts';
  *
- * <h2 {...fieldAttributes(item, 'title', { edit: true })}>{item.title}</h2>
+ * const Heading = ({ item }: { item: LayoutItem }) => <h2 {...fieldAttributes(item, 'title', { edit: true })}>{fieldText(item, 'title')}</h2>;
  * // <h2 data-exp-content="51" data-exp-field="title" data-exp-inline="text" data-exp-format="raw">
  * ```
  */

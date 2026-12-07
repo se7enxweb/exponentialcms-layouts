@@ -85,7 +85,7 @@ answer read with a preview token is `Cache-Control: private, no-store` and never
 
 ### 2.1 Who talks to whom
 
-```
+```text
  Editor window (origin E)                          Page in an iframe (origin P)
  ┌──────────────────────────────┐   postMessage   ┌──────────────────────────────────┐
  │ createEditorBridge()         │ <─────────────> │ createPageBridge()                │

@@ -11,25 +11,65 @@ import { editableFields, type EditableFields } from './fields.js';
 import { checkOrigin, envelope, newChannel, parseEditorMessage, parsePageMessage, type DraftState, type EditTarget, type EditorMessage, type EditorMessageBody, type FieldFormat, type PageMessageBody } from './protocol.js';
 import type { EditSession } from './session.js';
 
-/** A window messages are sent to (`iframe.contentWindow`, `window.parent`, `window.opener`). */
+/**
+ * A window messages are sent to (`iframe.contentWindow`, `window.parent`, `window.opener`).
+ *
+ * @example
+ * ```ts
+ * import type { PostTarget } from '@exponentialcms/layouts/edit';
+ *
+ * const sent: unknown[] = [];
+ * const target: PostTarget = { postMessage: (message) => { sent.push(message); } };   // a test double of a window
+ * ```
+ */
 export interface PostTarget {
   postMessage(message: unknown, targetOrigin: string): void;
 }
 
-/** A message event as a bridge reads it. */
+/**
+ * A message event as a bridge reads it.
+ *
+ * @example
+ * ```ts
+ * import type { MessageEventLike } from '@exponentialcms/layouts/edit';
+ *
+ * const event: MessageEventLike = { data: { protocol: 'exponential-live-edit/1' }, origin: 'https://editor.example.com', source: window.parent };
+ * ```
+ */
 export interface MessageEventLike {
   data: unknown;
   origin: string;
   source: unknown;
 }
 
-/** A window a bridge listens on (`window`). */
+/**
+ * A window a bridge listens on (`window`).
+ *
+ * @example
+ * ```ts
+ * import type { ListenTarget } from '@exponentialcms/layouts/edit';
+ *
+ * const target: ListenTarget = window;   // a real window, or a test double with the two methods
+ * ```
+ */
 export interface ListenTarget {
   addEventListener(type: 'message', listener: (event: MessageEventLike) => void): void;
   removeEventListener(type: 'message', listener: (event: MessageEventLike) => void): void;
 }
 
-/** What the overlay sends through: the page bridge, or a local channel. */
+/**
+ * What the overlay sends through: the page bridge, or a local channel.
+ *
+ * @example
+ * ```ts
+ * import type { LiveEditChannel } from '@exponentialcms/layouts/edit';
+ *
+ * function connect(channel: LiveEditChannel): () => void {
+ *   channel.send({ type: 'ready' });
+ *   return channel.listen((message) => { if (message.type === 'error') console.warn(message.code); });
+ * }
+ * ```
+ */
 export interface LiveEditChannel {
   /** Sends a message to the editor; false when there is no editor (yet). */
   send(message: PageMessageBody): boolean;
@@ -44,7 +84,24 @@ export interface LiveEditChannel {
   restore(contentId: number, field: string, value: string): void;
 }
 
-/** Options of {@link createEditorBridge}. */
+/**
+ * Options of {@link createEditorBridge}.
+ *
+ * @example
+ * ```ts
+ * import { createEditorBridge, type EditorBridgeOptions } from '@exponentialcms/layouts/edit';
+ *
+ * const options: EditorBridgeOptions = {
+ *   window,
+ *   frame: () => frame,
+ *   pageOrigin: 'https://www.example.com',
+ *   session,
+ *   layout,
+ *   pagePublish: { confirm: () => window.confirm('Publish the changes?') },
+ * };
+ * const bridge = createEditorBridge(options);
+ * ```
+ */
 export interface EditorBridgeOptions {
   /** The editor's own window (to listen on). */
   window: ListenTarget;
@@ -77,7 +134,19 @@ export interface EditorBridgeOptions {
   now?: () => number;
 }
 
-/** The editor's end. */
+/**
+ * The editor's end.
+ *
+ * @example
+ * ```ts
+ * import { createEditorBridge, type EditorBridge } from '@exponentialcms/layouts/edit';
+ *
+ * const bridge: EditorBridge = createEditorBridge({ window, frame: () => frame, pageOrigin, session, layout });
+ * bridge.hello();
+ * const published = await bridge.publish();
+ * bridge.close();
+ * ```
+ */
 export interface EditorBridge {
   readonly channel: string;
   /** Says hello to the page (call on every `load` of the frame). */
@@ -282,7 +351,17 @@ function patchGate(live: LiveLayout | undefined): { patch: (contentId: number, f
   };
 }
 
-/** Options of {@link createPageBridge}. */
+/**
+ * Options of {@link createPageBridge}.
+ *
+ * @example
+ * ```ts
+ * import { createPageBridge, type PageBridgeOptions } from '@exponentialcms/layouts/edit';
+ *
+ * const options: PageBridgeOptions = { window, parent: window.parent, editorOrigin: 'https://editor.example.com', live };
+ * const bridge = createPageBridge(options);
+ * ```
+ */
 export interface PageBridgeOptions {
   /** The page's own window (to listen on). */
   window: ListenTarget;
@@ -294,7 +373,17 @@ export interface PageBridgeOptions {
   live?: LiveLayout;
 }
 
-/** The page's end; it is the overlay's channel. */
+/**
+ * The page's end; it is the overlay's channel.
+ *
+ * @example
+ * ```ts
+ * import { createPageBridge, type PageBridge } from '@exponentialcms/layouts/edit';
+ *
+ * const bridge: PageBridge = createPageBridge({ window, parent: window.parent, editorOrigin, live });
+ * if (!bridge.connected()) console.log('waiting for the editor');
+ * ```
+ */
 export interface PageBridge extends LiveEditChannel {
   /** A hello came and the page answered ready. */
   connected(): boolean;
@@ -312,12 +401,12 @@ export interface PageBridge extends LiveEditChannel {
  * @example
  * ```ts
  * import { createLiveLayout } from '@exponentialcms/layouts';
- * import { createPageBridge, defineLiveEditElement } from '@exponentialcms/layouts/edit';
+ * import { createPageBridge, defineLiveEditElement, type LiveEditElement } from '@exponentialcms/layouts/edit';
  *
  * const live = createLiveLayout(layout);
  * const bridge = createPageBridge({ window, parent: window.parent, editorOrigin: 'https://editor.example.com', live });
  * defineLiveEditElement(window);
- * document.querySelector('exp-live-edit')!.channel = bridge;
+ * document.querySelector<LiveEditElement>('exp-live-edit')!.channel = bridge;
  * ```
  */
 export function createPageBridge(options: PageBridgeOptions): PageBridge {

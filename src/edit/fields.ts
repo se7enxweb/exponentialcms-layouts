@@ -7,7 +7,17 @@ import { walkBlocks, type Layout, type LayoutItem } from '../model.js';
 import { fieldFormatOf } from '../render.js';
 import type { FieldFormat } from './protocol.js';
 
-/** Keys of an item that are not fields of the content (they come from the content object or its location). */
+/**
+ * Keys of an item that are not fields of the content (they come from the content object or its location).
+ *
+ * @example
+ * ```ts
+ * import { NOT_FIELDS } from '@exponentialcms/layouts/edit';
+ *
+ * NOT_FIELDS.has('url');    // true: comes from the location, not a field
+ * NOT_FIELDS.has('title');  // false
+ * ```
+ */
 export const NOT_FIELDS: ReadonlySet<string> = new Set([
   'id', 'name', 'url', 'urlAlias', 'remoteId', 'classIdentifier', 'className', 'published', 'modified', 'language',
   'languages', 'mainLanguage', 'ownerId', 'ownerName', 'sectionId', 'location', 'mainLocation', 'locations', 'parent',
@@ -16,7 +26,17 @@ export const NOT_FIELDS: ReadonlySet<string> = new Set([
 
 const FIELD = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
 
-/** The editable fields of a layout: `"<contentId>:<field>"` to its format. */
+/**
+ * The editable fields of a layout: `"<contentId>:<field>"` to its format.
+ *
+ * @example
+ * ```ts
+ * import { editableFields, type EditableFields } from '@exponentialcms/layouts/edit';
+ *
+ * const fields: EditableFields = editableFields(layout, { title: 'RAW', intro: 'TEXT' });
+ * fields.get('51:title'); // 'RAW'
+ * ```
+ */
 export type EditableFields = ReadonlyMap<string, FieldFormat>;
 
 /**

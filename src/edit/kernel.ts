@@ -6,7 +6,16 @@
 
 import type { ExponentialClient } from '@exponentialcms/client';
 
-/** The missing pieces, with the GraphQL signature proposed for each. */
+/**
+ * The missing pieces, with the GraphQL signature proposed for each.
+ *
+ * @example
+ * ```ts
+ * import { KERNEL_PIECES } from '@exponentialcms/layouts/edit';
+ *
+ * console.log(KERNEL_PIECES.discardDraft); // the proposed GraphQL signature
+ * ```
+ */
 export const KERNEL_PIECES = {
   updateDraft: 'updateDraft(id: Int!, version: Int!, fields: [FieldInput!]!, language: String): ContentPayload',
   discardDraft: 'discardDraft(id: Int!, version: Int!): ContentPayload',
@@ -24,10 +33,29 @@ export const KERNEL_PIECES = {
   zoneSource: 'LayoutZone.sourceLayoutId: Int and LayoutZone.sourceZone: String (the end of the link chain)',
 } as const;
 
-/** The name of a missing kernel piece. */
+/**
+ * The name of a missing kernel piece.
+ *
+ * @example
+ * ```ts
+ * import type { KernelPieceName } from '@exponentialcms/layouts/edit';
+ *
+ * const wanted: KernelPieceName[] = ['createLayoutDraft', 'updateLayoutBlock'];
+ * const ready = wanted.every((piece) => pieces.has(piece));
+ * ```
+ */
 export type KernelPieceName = keyof typeof KERNEL_PIECES;
 
-/** The pieces a site offers (from {@link detectKernelPieces}, or set by hand once the kernel ships one). */
+/**
+ * The pieces a site offers (from {@link detectKernelPieces}, or set by hand once the kernel ships one).
+ *
+ * @example
+ * ```ts
+ * import { detectKernelPieces, type KernelPieces } from '@exponentialcms/layouts/edit';
+ *
+ * const offered: KernelPieces = await detectKernelPieces(client);
+ * ```
+ */
 export type KernelPieces = ReadonlySet<KernelPieceName>;
 
 /**
@@ -80,10 +108,10 @@ interface TypeFields {
  *
  * @example
  * ```ts
- * import { detectKernelPieces } from '@exponentialcms/layouts/edit';
+ * import { createEditSession, detectKernelPieces } from '@exponentialcms/layouts/edit';
  *
- * const pieces = await detectKernelPieces(client);   // today: Set(0) {}
- * const session = createEditSession({ writer, pieces });
+ * const offered = await detectKernelPieces(client);   // the pieces the site's schema has
+ * const editSession = createEditSession({ writer, pieces: offered });
  * ```
  */
 export async function detectKernelPieces(client: Pick<ExponentialClient, 'execute'>): Promise<Set<KernelPieceName>> {

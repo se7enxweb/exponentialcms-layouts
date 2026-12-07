@@ -12,7 +12,21 @@ import type { Layout, LayoutBlock, LayoutItem } from './model.js';
 import type { BlockRegistry } from './registry.js';
 import { renderTree, type RenderBlockNode, type RenderZoneNode } from './render.js';
 
-/** The props a block component gets: each one it declares (undeclared ones are not passed, so they never become HTML attributes). */
+/**
+ * The props a block component gets: each one it declares (undeclared ones are not passed, so they never become HTML attributes).
+ *
+ * @example
+ * ```ts
+ * import { defineComponent, h, type PropType } from 'vue';
+ * import type { LayoutBlock } from '@exponentialcms/layouts';
+ * import type { VueBlockProps } from '@exponentialcms/layouts/vue';
+ *
+ * const Title = defineComponent({
+ *   props: { block: { type: Object as PropType<VueBlockProps['block']>, required: true }, edit: Boolean },
+ *   setup: (props) => () => h('h1', (props.block as LayoutBlock).parameters['title'] ?? ''),
+ * });
+ * ```
+ */
 export interface VueBlockProps<TItem extends LayoutItem = LayoutItem> {
   block: LayoutBlock<TItem>;
   edit: boolean;
@@ -21,7 +35,19 @@ export interface VueBlockProps<TItem extends LayoutItem = LayoutItem> {
   renderChildren: (placeholder?: string) => VNode[];
 }
 
-/** A registry of Vue block components. */
+/**
+ * A registry of Vue block components.
+ *
+ * @example
+ * ```ts
+ * import { defineComponent, h, type Component } from 'vue';
+ * import { createBlockRegistry } from '@exponentialcms/layouts';
+ * import { UnknownBlock, type VueBlockRegistry } from '@exponentialcms/layouts/vue';
+ *
+ * const Hr = defineComponent({ setup: () => () => h('hr') });
+ * const blocks: VueBlockRegistry = createBlockRegistry<Component>({ blocks: { separator: Hr }, fallback: UnknownBlock });
+ * ```
+ */
 export type VueBlockRegistry = BlockRegistry<Component>;
 
 /**
@@ -81,13 +107,13 @@ const layoutProps = {
  *
  * @example
  * ```ts
- * import { defineComponent, h } from 'vue';
+ * import { defineComponent, h, type Component } from 'vue';
  * import { createBlockRegistry } from '@exponentialcms/layouts';
  * import { ExpLayout, UnknownBlock } from '@exponentialcms/layouts/vue';
  *
- * const Title = defineComponent({ props: ['block'], setup: (p) => () => h('h1', p.block.parameters.title) });
- * const registry = createBlockRegistry({ blocks: { title: Title }, fallback: UnknownBlock });
- * h(ExpLayout, { layout, registry, zones: ['main'] });
+ * const Heading = defineComponent({ props: ['block'], setup: (p) => () => h('h1', p.block.parameters.title) });
+ * const blocks = createBlockRegistry<Component>({ blocks: { title: Heading }, fallback: UnknownBlock });
+ * h(ExpLayout, { layout, registry: blocks, zones: ['main'] });
  * ```
  */
 export const ExpLayout = defineComponent({
@@ -130,12 +156,15 @@ export const ExpZone = defineComponent({
  *
  * @example
  * ```ts
- * import { useLiveLayout } from '@exponentialcms/layouts/vue';
+ * import { defineComponent, h } from 'vue';
+ * import { ExpLayout, useLiveLayout } from '@exponentialcms/layouts/vue';
  *
- * setup() {
- *   const layout = useLiveLayout(live);
- *   return () => h(ExpLayout, { layout: layout.value, registry, edit: true });
- * }
+ * const Page = defineComponent({
+ *   setup() {
+ *     const current = useLiveLayout(live);
+ *     return () => h(ExpLayout, { layout: current.value, registry, edit: true });
+ *   },
+ * });
  * ```
  */
 export function useLiveLayout<TItem extends LayoutItem>(live: LiveLayout<TItem>): Readonly<ShallowRef<Layout<TItem>>> {

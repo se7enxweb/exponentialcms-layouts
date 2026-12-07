@@ -6,7 +6,17 @@
 import type { Layout, LayoutBlock, LayoutItem } from './model.js';
 import { fieldFormatOf } from './render.js';
 
-/** The new values of fields of one content, by attribute identifier; values are plain text. */
+/**
+ * The new values of fields of one content, by attribute identifier; values are plain text.
+ *
+ * @example
+ * ```ts
+ * import { applyContentPatch, type ContentPatch } from '@exponentialcms/layouts';
+ *
+ * const patch: ContentPatch = { contentId: 51, fields: { title: 'A new title' } };
+ * const next = applyContentPatch(layout, patch);
+ * ```
+ */
 export interface ContentPatch {
   contentId: number;
   fields: Readonly<Record<string, string>>;
@@ -59,7 +69,18 @@ export function applyContentPatch<TItem extends LayoutItem>(layout: Layout<TItem
   return changed ? { ...layout, zones } : layout;
 }
 
-/** A store of the layout a page shows; it follows the Svelte store contract (`subscribe` calls at once). */
+/**
+ * A store of the layout a page shows; it follows the Svelte store contract (`subscribe` calls at once).
+ *
+ * @example
+ * ```ts
+ * import { createLiveLayout, type LiveLayout } from '@exponentialcms/layouts';
+ *
+ * const store: LiveLayout = createLiveLayout(layout);
+ * store.apply({ contentId: 51, fields: { title: 'Changed' } });
+ * store.commit();   // after Publish: the patched layout is the new base
+ * ```
+ */
 export interface LiveLayout<TItem extends LayoutItem = LayoutItem> {
   /** The layout now. */
   get(): Layout<TItem>;

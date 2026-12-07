@@ -48,7 +48,17 @@ export function attributeString(attributes: EditAttributes): string {
   return out;
 }
 
-/** What {@link astroLayoutData} gives a page. */
+/**
+ * What {@link astroLayoutData} gives a page.
+ *
+ * @example
+ * ```ts
+ * import { astroLayoutData, type AstroLayoutData } from '@exponentialcms/layouts/astro';
+ *
+ * const data: AstroLayoutData<unknown> = astroLayoutData(layout, registry, cacheTags, { cdn: 'cloudflare' });
+ * const response = new Response(html, { headers: data.headers });
+ * ```
+ */
 export interface AstroLayoutData<C, TItem extends LayoutItem = LayoutItem> {
   tree: RenderTree<C, TItem>;
   /** The page's cache tags (empty for a preview). */
@@ -63,15 +73,17 @@ export interface AstroLayoutData<C, TItem extends LayoutItem = LayoutItem> {
  *
  * @param serverTags - `cacheTags` of `fetchLayout()` (or `ClientResult.cacheTags`).
  *
+ * In the frontmatter of an `.astro` page, set each of `data.headers` with `Astro.response.headers.set()` and walk
+ * `data.tree` in the template (see `examples/astro/Layout.astro`).
+ *
  * @example
- * ```astro
- * ---
+ * ```ts
  * import { fetchLayout } from '@exponentialcms/layouts';
  * import { astroLayoutData } from '@exponentialcms/layouts/astro';
- * const { layout, cacheTags } = await fetchLayout(client, { urlAlias: Astro.params.path ?? '' });
- * const data = layout && astroLayoutData(layout, registry, cacheTags, { cdn: 'cloudflare' });
- * if (data) for (const [name, value] of Object.entries(data.headers)) Astro.response.headers.set(name, value);
- * ---
+ *
+ * const { layout: page, cacheTags: tags } = await fetchLayout(client, { urlAlias: 'fit-healthy' });
+ * const data = page && astroLayoutData(page, registry, tags, { cdn: 'cloudflare' });
+ * if (data) for (const [name, value] of Object.entries(data.headers)) console.log(name, value);
  * ```
  */
 export function astroLayoutData<C, TItem extends LayoutItem>(

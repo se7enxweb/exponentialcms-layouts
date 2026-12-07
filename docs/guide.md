@@ -39,6 +39,8 @@ const { layout, cacheTags } = await fetchLayout(client, { urlAlias: 'fit-healthy
 ### The model
 
 ```ts
+import { childrenByPlaceholder, zoneOf } from '@exponentialcms/layouts';
+
 layout.zones                          // in the layout's order: header, main, footer ...
 zoneOf(layout, 'main')?.blocks        // top-level blocks in their position
 block.definition, block.viewType      // 'list', 'grid'
@@ -57,6 +59,9 @@ A registry maps block definitions (or `definition:viewType`) to components, with
 end does not know yet, so a new block in the page builder never breaks a page:
 
 ```ts
+import { createBlockRegistry } from '@exponentialcms/layouts';
+import { UnknownBlock } from '@exponentialcms/layouts/react';
+
 const registry = createBlockRegistry({
   blocks: { title: Title, list: List, 'list:grid': Grid, two_columns: TwoColumns },
   fallback: UnknownBlock,          // nothing on a public page, a note in edit mode
@@ -67,7 +72,7 @@ const registry = createBlockRegistry({
 
 ```tsx
 import { Layout, Zone, UnknownBlock, type BlockProps } from '@exponentialcms/layouts/react';
-import { fieldAttributes, fieldText } from '@exponentialcms/layouts';
+import { fieldAttributes, fieldText, type Layout as LayoutModel } from '@exponentialcms/layouts';
 
 function List({ block, edit }: BlockProps) {
   return (
@@ -83,7 +88,7 @@ function TwoColumns({ renderChildren }: BlockProps) {
   return <div className="row"><div>{renderChildren('left')}</div><div>{renderChildren('right')}</div></div>;
 }
 
-export function Page({ layout }) {
+export function Page({ layout }: { layout: LayoutModel }) {
   return (
     <>
       <header><Zone layout={layout} registry={registry} identifier="header" /></header>
@@ -183,7 +188,7 @@ import { createWriter } from '@exponentialcms/write';
 import { fetchLayout } from '@exponentialcms/layouts';
 import { ConcurrentEditError, createEditorBridge, createEditSession, PublishError } from '@exponentialcms/layouts/edit';
 
-const client = createClient({ url: 'https://www.example.com', auth: bearerToken(signedInUserToken) });
+const client = createClient({ url: 'https://www.example.com', auth: bearerToken(userToken) });
 const { layout } = await fetchLayout(client, { urlAlias: 'fit-healthy' }, { items: 'name ... on ng_article { title short_title intro { text } }' });
 const session = createEditSession({ writer: createWriter(client), reader: client, language: 'eng-GB' });
 

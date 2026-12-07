@@ -5,10 +5,30 @@ import { checkSelection } from '@exponentialcms/query';
 import { toLayout, type Layout, type LayoutItem, type RawLayout } from './model.js';
 import { layoutCacheTags, linkChainLayoutIds } from './tags.js';
 
-/** Which layout: by its id, its identifier, or the URL alias of a page (`''` is the front page). */
+/**
+ * Which layout: by its id, its identifier, or the URL alias of a page (`''` is the front page).
+ *
+ * @example
+ * ```ts
+ * import { fetchLayout, type LayoutLookup } from '@exponentialcms/layouts';
+ *
+ * const by: LayoutLookup = { urlAlias: '' };   // the front page
+ * const { layout: front } = await fetchLayout(client, by);
+ * ```
+ */
 export type LayoutLookup = { id: number } | { identifier: string } | { urlAlias: string };
 
-/** Options of {@link layoutQuery}. */
+/**
+ * Options of {@link layoutQuery}.
+ *
+ * @example
+ * ```ts
+ * import { layoutQuery, type LayoutQueryOptions } from '@exponentialcms/layouts';
+ *
+ * const options: LayoutQueryOptions = { items: 'name url ... on ng_article { title }', depth: 2 };
+ * const { query, variables } = layoutQuery({ id: 29 }, options);
+ * ```
+ */
 export interface LayoutQueryOptions {
   /**
    * The fields of each item of a block's collection (a GraphQL selection without braces); `id` is always added.
@@ -72,7 +92,17 @@ export function layoutQuery(by: LayoutLookup, options: LayoutQueryOptions = {}):
   return { query, variables: { [lookup.name]: lookup.value }, operationName };
 }
 
-/** What {@link fetchLayout} answers. */
+/**
+ * What {@link fetchLayout} answers.
+ *
+ * @example
+ * ```ts
+ * import { fetchLayout, type FetchedLayout } from '@exponentialcms/layouts';
+ *
+ * const fetched: FetchedLayout = await fetchLayout(client, { urlAlias: 'fit-healthy' });
+ * console.log(fetched.layout?.identifier, fetched.cacheTags, fetched.linkedLayouts.length);
+ * ```
+ */
 export interface FetchedLayout<TItem extends LayoutItem = LayoutItem> {
   /** The layout, or `null` when there is none (no rule for the page, an unknown id). */
   layout: Layout<TItem> | null;

@@ -3,13 +3,34 @@
  * GraphQL API answers them, with the parameters as an object and the children grouped by placeholder.
  */
 
-/** The content of a block's collection as your item selection reads it; `id` (the object id) is always there. */
+/**
+ * The content of a block's collection as your item selection reads it; `id` (the object id) is always there.
+ *
+ * @example
+ * ```ts
+ * import type { LayoutItem } from '@exponentialcms/layouts';
+ *
+ * interface Article extends LayoutItem { title: string; url: string }
+ * const titles = layout.zones.flatMap((z) => z.blocks.flatMap((b) => b.items.map((i) => (i as Article).title)));
+ * ```
+ */
 export interface LayoutItem {
   id: number;
   [field: string]: unknown;
 }
 
-/** A block of a zone: what it shows, its parameters, the content of its collection and the blocks in it. */
+/**
+ * A block of a zone: what it shows, its parameters, the content of its collection and the blocks in it.
+ *
+ * @example
+ * ```ts
+ * import type { LayoutBlock } from '@exponentialcms/layouts';
+ *
+ * function heading(block: LayoutBlock): string {
+ *   return block.parameters['title'] ?? block.name ?? block.definition;
+ * }
+ * ```
+ */
 export interface LayoutBlock<TItem extends LayoutItem = LayoutItem> {
   id: number;
   /** The block definition (explayouts.ini `[BlockDefinition_*]`): `list`, `title`, `html`, `two_columns` ... */
@@ -30,7 +51,16 @@ export interface LayoutBlock<TItem extends LayoutItem = LayoutItem> {
   children: LayoutBlock<TItem>[];
 }
 
-/** A zone; with `linkedLayoutId` and `linkedZone` its blocks are the blocks of that zone of a shared layout. */
+/**
+ * A zone; with `linkedLayoutId` and `linkedZone` its blocks are the blocks of that zone of a shared layout.
+ *
+ * @example
+ * ```ts
+ * import { isLinkedZone, type LayoutZone } from '@exponentialcms/layouts';
+ *
+ * const own: LayoutZone[] = layout.zones.filter((zone) => !isLinkedZone(zone));
+ * ```
+ */
 export interface LayoutZone<TItem extends LayoutItem = LayoutItem> {
   identifier: string;
   linkedLayoutId: number | null;
@@ -38,7 +68,17 @@ export interface LayoutZone<TItem extends LayoutItem = LayoutItem> {
   blocks: LayoutBlock<TItem>[];
 }
 
-/** A published layout. */
+/**
+ * A published layout.
+ *
+ * @example
+ * ```ts
+ * import { fetchLayout, type Layout } from '@exponentialcms/layouts';
+ *
+ * const { layout: found } = await fetchLayout(client, { identifier: 'home' });
+ * const zones: string[] = (found as Layout | null)?.zones.map((z) => z.identifier) ?? [];
+ * ```
+ */
 export interface Layout<TItem extends LayoutItem = LayoutItem> {
   id: number;
   identifier: string;
@@ -51,7 +91,16 @@ export interface Layout<TItem extends LayoutItem = LayoutItem> {
   zones: LayoutZone<TItem>[];
 }
 
-/** A block as the API answers it (before {@link toLayout}). */
+/**
+ * A block as the API answers it (before {@link toLayout}).
+ *
+ * @example
+ * ```ts
+ * import type { RawLayoutBlock } from '@exponentialcms/layouts';
+ *
+ * const raw: RawLayoutBlock = { id: 10, definition: 'title', parameters: [{ name: 'title', value: 'Welcome' }] };
+ * ```
+ */
 export interface RawLayoutBlock {
   id: number;
   definition: string;
@@ -66,7 +115,16 @@ export interface RawLayoutBlock {
   children?: RawLayoutBlock[] | null;
 }
 
-/** A zone as the API answers it. */
+/**
+ * A zone as the API answers it.
+ *
+ * @example
+ * ```ts
+ * import type { RawLayoutZone } from '@exponentialcms/layouts';
+ *
+ * const raw: RawLayoutZone = { identifier: 'header', linkedLayoutId: 2, linkedZone: 'header', blocks: [] };
+ * ```
+ */
 export interface RawLayoutZone {
   identifier: string;
   linkedLayoutId?: number | null;
@@ -74,7 +132,17 @@ export interface RawLayoutZone {
   blocks?: RawLayoutBlock[] | null;
 }
 
-/** A layout as the API answers it. */
+/**
+ * A layout as the API answers it.
+ *
+ * @example
+ * ```ts
+ * import { toLayout, type RawLayout } from '@exponentialcms/layouts';
+ *
+ * const raw: RawLayout = { id: 29, identifier: 'home', zones: [{ identifier: 'main', blocks: [{ id: 10, definition: 'title' }] }] };
+ * const model = toLayout(raw);
+ * ```
+ */
 export interface RawLayout {
   id: number;
   identifier: string;
@@ -125,11 +193,12 @@ function sortBlocks(blocks: LayoutBlock[]): LayoutBlock[] {
  *
  * @example
  * ```ts
- * import { toLayout } from '@exponentialcms/layouts';
+ * import { layoutQuery, toLayout, type RawLayout } from '@exponentialcms/layouts';
  *
+ * const { query, variables } = layoutQuery({ identifier: 'home' });
  * const data = await client.request<{ layout: RawLayout | null }>(query, variables);
- * const layout = data.layout ? toLayout(data.layout) : null;
- * layout?.zones[0]?.blocks[0]?.parameters['title'];
+ * const model = data.layout ? toLayout(data.layout) : null;
+ * model?.zones[0]?.blocks[0]?.parameters['title'];
  * ```
  */
 export function toLayout<TItem extends LayoutItem = LayoutItem>(raw: RawLayout): Layout<TItem> {

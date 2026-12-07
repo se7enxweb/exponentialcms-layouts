@@ -3,7 +3,17 @@
 import { cdnCacheTagHeaders, type CdnName } from '@exponentialcms/client';
 import type { Layout, LayoutItem } from './model.js';
 
-/** The prefix of the local layout tags: `exp-layout-29`. */
+/**
+ * The prefix of the local layout tags: `exp-layout-29`.
+ *
+ * @example
+ * ```ts
+ * import { LAYOUT_TAG_PREFIX } from '@exponentialcms/layouts';
+ *
+ * await revalidate(`${LAYOUT_TAG_PREFIX}${layout.id}`); // 'exp-layout-29'
+ * declare function revalidate(tag: string): Promise<void>;
+ * ```
+ */
 export const LAYOUT_TAG_PREFIX = 'exp-layout-';
 
 /**
@@ -50,8 +60,9 @@ export function linkChainLayoutIds<TItem extends LayoutItem>(layout: Layout<TIte
  *
  * @example
  * ```ts
- * import { layoutCacheTags } from '@exponentialcms/layouts';
+ * import { layoutCacheTags, layoutQuery } from '@exponentialcms/layouts';
  *
+ * const { query, variables } = layoutQuery({ id: 29 });
  * const result = await client.execute(query, variables);
  * const tags = layoutCacheTags(layout, result.cacheTags); // ['c51', 'l61', ..., 'exp-layout-29', 'exp-layout-2']
  * ```
@@ -63,7 +74,17 @@ export function layoutCacheTags<TItem extends LayoutItem>(layout: Layout<TItem>,
   return [...tags];
 }
 
-/** Options of {@link layoutResponseHeaders}. */
+/**
+ * Options of {@link layoutResponseHeaders}.
+ *
+ * @example
+ * ```ts
+ * import { layoutResponseHeaders, type LayoutResponseHeaderOptions } from '@exponentialcms/layouts';
+ *
+ * const options: LayoutResponseHeaderOptions = { cdn: 'fastly', prefix: 'site1', sMaxAge: 120 };
+ * const headers = layoutResponseHeaders(cacheTags, options);
+ * ```
+ */
 export interface LayoutResponseHeaderOptions {
   /** The page shows a draft, a preview token or the edit overlay: `private, no-store`, no tag header. */
   preview?: boolean;
@@ -85,7 +106,7 @@ export interface LayoutResponseHeaderOptions {
  * import { layoutResponseHeaders } from '@exponentialcms/layouts';
  *
  * const headers = layoutResponseHeaders(cacheTags, { cdn: 'cloudflare', preview: Boolean(previewToken) });
- * return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers } });
+ * const response = new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers } });
  * ```
  */
 export function layoutResponseHeaders(tags: Iterable<string>, options: LayoutResponseHeaderOptions = {}): Record<string, string> {

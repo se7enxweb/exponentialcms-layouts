@@ -12,7 +12,19 @@ import type { Layout as LayoutModel, LayoutBlock, LayoutItem } from './model.js'
 import type { BlockRegistry } from './registry.js';
 import { renderTree, type RenderBlockNode, type RenderZoneNode } from './render.js';
 
-/** What a block component gets. */
+/**
+ * What a block component gets.
+ *
+ * @example
+ * ```tsx
+ * import { fieldAttributes, fieldText } from '@exponentialcms/layouts';
+ * import type { BlockProps } from '@exponentialcms/layouts/react';
+ *
+ * function List({ block, edit }: BlockProps) {
+ *   return <ul>{block.items.map((item) => <li key={item.id} {...fieldAttributes(item, 'title', { edit })}>{fieldText(item, 'title')}</li>)}</ul>;
+ * }
+ * ```
+ */
 export interface BlockProps<TItem extends LayoutItem = LayoutItem> {
   block: LayoutBlock<TItem>;
   /** Edit mode: spread `fieldAttributes(item, field, { edit })` on the elements of editable fields. */
@@ -23,10 +35,31 @@ export interface BlockProps<TItem extends LayoutItem = LayoutItem> {
   renderChildren: (placeholder?: string) => ReactNode;
 }
 
-/** A block component. */
+/**
+ * A block component.
+ *
+ * @example
+ * ```tsx
+ * import type { BlockComponent } from '@exponentialcms/layouts/react';
+ *
+ * const TwoColumns: BlockComponent = ({ renderChildren }) => (
+ *   <div className="row"><div>{renderChildren('left')}</div><div>{renderChildren('right')}</div></div>
+ * );
+ * ```
+ */
 export type BlockComponent<TItem extends LayoutItem = LayoutItem> = ComponentType<BlockProps<TItem>>;
 
-/** A registry of React block components. */
+/**
+ * A registry of React block components.
+ *
+ * @example
+ * ```tsx
+ * import { createBlockRegistry } from '@exponentialcms/layouts';
+ * import { UnknownBlock, type ReactBlockRegistry } from '@exponentialcms/layouts/react';
+ *
+ * const blocks: ReactBlockRegistry = createBlockRegistry({ blocks: { title: Title, 'list:grid': Grid }, fallback: UnknownBlock });
+ * ```
+ */
 export type ReactBlockRegistry<TItem extends LayoutItem = LayoutItem> = BlockRegistry<BlockComponent<TItem>>;
 
 /**
@@ -61,7 +94,17 @@ function zoneElement<TItem extends LayoutItem>(node: RenderZoneNode<BlockCompone
   return createElement('div', { key: node.key, className: `exp-zone exp-zone-${node.zone.identifier}`, ...node.attributes }, ...node.blocks.map((b) => blockElement(b, edit)));
 }
 
-/** Props of {@link Layout}. */
+/**
+ * Props of {@link Layout}.
+ *
+ * @example
+ * ```tsx
+ * import { Layout, type LayoutProps } from '@exponentialcms/layouts/react';
+ *
+ * const props: LayoutProps = { layout, registry, edit: false, zones: ['main'] };
+ * const element = <Layout {...props} />;
+ * ```
+ */
 export interface LayoutProps<TItem extends LayoutItem = LayoutItem> {
   layout: LayoutModel<TItem>;
   registry: ReactBlockRegistry<TItem>;
@@ -78,11 +121,11 @@ export interface LayoutProps<TItem extends LayoutItem = LayoutItem> {
  * @example
  * ```tsx
  * import { createBlockRegistry } from '@exponentialcms/layouts';
- * import { Layout, UnknownBlock, type BlockProps } from '@exponentialcms/layouts/react';
+ * import { Layout, UnknownBlock, type BlockComponent, type BlockProps } from '@exponentialcms/layouts/react';
  *
- * function Title({ block }: BlockProps) { return <h1>{block.parameters['title']}</h1>; }
- * const registry = createBlockRegistry({ blocks: { title: Title }, fallback: UnknownBlock });
- * <Layout layout={layout} registry={registry} zones={['main']} />;
+ * function Heading({ block }: BlockProps) { return <h1>{block.parameters['title']}</h1>; }
+ * const blocks = createBlockRegistry<BlockComponent>({ blocks: { title: Heading }, fallback: UnknownBlock });
+ * const page = <Layout layout={layout} registry={blocks} zones={['main']} />;
  * ```
  */
 export function Layout<TItem extends LayoutItem = LayoutItem>(props: LayoutProps<TItem>): ReactElement {
@@ -114,7 +157,7 @@ export function Zone<TItem extends LayoutItem = LayoutItem>(props: Omit<LayoutPr
  *
  * @example
  * ```tsx
- * import { createLiveLayout } from '@exponentialcms/layouts';
+ * import type { LiveLayout } from '@exponentialcms/layouts';
  * import { Layout, useLiveLayout } from '@exponentialcms/layouts/react';
  *
  * function Page({ live }: { live: LiveLayout }) {

@@ -4,7 +4,18 @@ import type { LayoutBlock, LayoutItem } from './model.js';
 
 const KEY = /^[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?$/;
 
-/** A registry of block components of one framework (or render functions); immutable. */
+/**
+ * A registry of block components of one framework (or render functions); immutable.
+ *
+ * @example
+ * ```ts
+ * import { createBlockRegistry, type BlockRegistry } from '@exponentialcms/layouts';
+ *
+ * const names: BlockRegistry<string> = createBlockRegistry({ blocks: { title: 'TitleBlock', 'list:grid': 'GridList' }, fallback: 'Unknown' });
+ * names.resolve({ definition: 'list', viewType: 'grid' }); // 'GridList'
+ * names.has({ definition: 'html', viewType: null });       // false
+ * ```
+ */
 export interface BlockRegistry<C> {
   /**
    * The component of a block: the one registered for `definition:viewType`, else for `definition`, else the
@@ -47,12 +58,13 @@ function build<C>(entries: Map<string, C>, fallback: C): BlockRegistry<C> {
  * @example
  * ```ts
  * import { createBlockRegistry } from '@exponentialcms/layouts';
+ * import { UnknownBlock, type BlockComponent } from '@exponentialcms/layouts/react';
  *
- * const registry = createBlockRegistry({
- *   blocks: { title: TitleBlock, list: ListBlock, 'list:grid': GridBlock },
+ * const blocks = createBlockRegistry<BlockComponent>({
+ *   blocks: { title: Title, list: List, 'list:grid': Grid },
  *   fallback: UnknownBlock,
  * });
- * registry.resolve({ definition: 'list', viewType: 'grid' }); // GridBlock
+ * blocks.resolve({ definition: 'list', viewType: 'grid' }); // Grid
  * ```
  */
 export function createBlockRegistry<C>(options: { blocks?: Record<string, C>; fallback: C }): BlockRegistry<C> {

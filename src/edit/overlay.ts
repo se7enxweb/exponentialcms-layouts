@@ -8,13 +8,33 @@ import type { EditorMessage, EditTarget, FieldFormat } from './protocol.js';
 import { MAX_STRING } from './protocol.js';
 import type { LiveEditChannel } from './bridge.js';
 
-/** The parts of a window the overlay needs (a real `window`, or a DOM of tests). */
+/**
+ * The parts of a window the overlay needs (a real `window`, or a DOM of tests).
+ *
+ * @example
+ * ```ts
+ * import { defineLiveEditElement, type OverlayWindow } from '@exponentialcms/layouts/edit';
+ *
+ * const target: OverlayWindow = window;   // or the window of a test DOM
+ * defineLiveEditElement(target);
+ * ```
+ */
 export interface OverlayWindow {
   HTMLElement: typeof HTMLElement;
   customElements: CustomElementRegistry;
 }
 
-/** The overlay element. */
+/**
+ * The overlay element.
+ *
+ * @example
+ * ```ts
+ * import type { LiveEditElement } from '@exponentialcms/layouts/edit';
+ *
+ * const element = document.querySelector('exp-live-edit') as LiveEditElement | null;
+ * console.log(element?.statusText);
+ * ```
+ */
 export interface LiveEditElement extends HTMLElement {
   /** Where edits go; set it before or after the element is in the page. */
   channel: LiveEditChannel | null;
@@ -31,7 +51,17 @@ button:focus-visible { outline: 2px solid #7cc4fa; outline-offset: 2px; }
 .status { min-width: 8em; }
 `;
 
-/** Options of {@link defineLiveEditElement}. */
+/**
+ * Options of {@link defineLiveEditElement}.
+ *
+ * @example
+ * ```ts
+ * import { defineLiveEditElement, type LiveEditElementOptions } from '@exponentialcms/layouts/edit';
+ *
+ * const options: LiveEditElementOptions = { tagName: 'my-live-edit', plaintextOnly: true };
+ * defineLiveEditElement(window, options);
+ * ```
+ */
 export interface LiveEditElementOptions {
   /** The element's name (default `exp-live-edit`). */
   tagName?: string;
@@ -121,12 +151,12 @@ function statusOf(message: EditorMessage): string | undefined {
  *
  * @example
  * ```ts
- * import { createPageBridge, defineLiveEditElement } from '@exponentialcms/layouts/edit';
+ * import { createPageBridge, defineLiveEditElement, type LiveEditElement } from '@exponentialcms/layouts/edit';
  *
  * defineLiveEditElement(window);
- * const overlay = document.createElement('exp-live-edit') as LiveEditElement;
- * overlay.channel = createPageBridge({ window, parent: window.parent, editorOrigin, live });
- * document.body.append(overlay);
+ * const element = document.createElement('exp-live-edit') as LiveEditElement;
+ * element.channel = createPageBridge({ window, parent: window.parent, editorOrigin, live });
+ * document.body.append(element);
  * ```
  */
 export function defineLiveEditElement(win: OverlayWindow, options: string | LiveEditElementOptions = {}): CustomElementConstructor {

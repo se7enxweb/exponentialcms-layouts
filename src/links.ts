@@ -13,15 +13,25 @@ import type { Layout, LayoutItem, LayoutZone } from './model.js';
  * ```ts
  * import { isLinkedZone } from '@exponentialcms/layouts';
  *
- * isLinkedZone({ identifier: 'header', linkedLayoutId: 2, linkedZone: 'header', blocks: [] }); // true
- * isLinkedZone({ identifier: 'main', linkedLayoutId: 2, linkedZone: null, blocks: [] });        // false
+ * isLinkedZone({ linkedLayoutId: 2, linkedZone: 'header' }); // true
+ * isLinkedZone({ linkedLayoutId: 2, linkedZone: null });     // false: one half alone is no link
  * ```
  */
 export function isLinkedZone(zone: Pick<LayoutZone, 'linkedLayoutId' | 'linkedZone'>): boolean {
   return typeof zone.linkedLayoutId === 'number' && zone.linkedLayoutId > 0 && typeof zone.linkedZone === 'string' && zone.linkedZone !== '';
 }
 
-/** Who owns the blocks a zone shows. */
+/**
+ * Who owns the blocks a zone shows.
+ *
+ * @example
+ * ```ts
+ * import { zoneOwner, type ZoneOwner } from '@exponentialcms/layouts';
+ *
+ * const owners: ZoneOwner[] = layout.zones.map((zone) => zoneOwner(layout, zone));
+ * const sharedZones = owners.filter((o) => o.shared).map((o) => `${o.layoutId}/${o.zone}`);
+ * ```
+ */
 export interface ZoneOwner {
   /** The layout whose blocks they are: the shared layout of a linked zone, else the layout itself. */
   layoutId: number;

@@ -8,13 +8,37 @@ import type { ContentPatch } from '../live.js';
 import { requireKernelPiece, type KernelPieces } from './kernel.js';
 import { MAX_STRING, type DraftState, type FieldFormat } from './protocol.js';
 
-/** A field value to write, in the string format of its datatype; `TEXT` writes plain text into rich text. */
+/**
+ * A field value to write, in the string format of its datatype; `TEXT` writes plain text into rich text.
+ *
+ * @example
+ * ```ts
+ * import type { PendingField } from '@exponentialcms/layouts/edit';
+ *
+ * const pending: PendingField = { value: 'A shorter intro', format: 'TEXT' };
+ * session.setField(51, 'intro', pending.value, pending.format);
+ * ```
+ */
 export interface PendingField {
   value: string;
   format: FieldFormat;
 }
 
-/** What the session needs of a writer (`createWriter(client)` of `@exponentialcms/write` has it). */
+/**
+ * What the session needs of a writer (`createWriter(client)` of `@exponentialcms/write` has it).
+ *
+ * @example
+ * ```ts
+ * import { createEditSession, type DraftWriter } from '@exponentialcms/layouts/edit';
+ *
+ * // a writer of your own (a test double, or a call to your server route)
+ * const own: DraftWriter = {
+ *   updateContent: async (input) => ({ status: 'DRAFT', contentId: input.id, version: 7 }),
+ *   publishDraft: async (input) => ({ status: 'PUBLISHED', contentId: input.id, version: input.version }),
+ * };
+ * const testSession = createEditSession({ writer: own });
+ * ```
+ */
 export interface DraftWriter {
   updateContent(
     input: { id: number; fields: { identifier: string; value?: string; format?: 'RAW' | 'TEXT' | 'HTML' }[]; language?: string; publish?: boolean },
@@ -23,7 +47,17 @@ export interface DraftWriter {
   publishDraft(input: { id: number; version: number }, options?: { select?: string }): Promise<{ status: string; contentId: number | null; version: number | null }>;
 }
 
-/** Options of {@link createEditSession}. */
+/**
+ * Options of {@link createEditSession}.
+ *
+ * @example
+ * ```ts
+ * import { createEditSession, type EditSessionOptions } from '@exponentialcms/layouts/edit';
+ *
+ * const options: EditSessionOptions = { writer, reader: editorClient, language: 'eng-GB', debounceMs: 500, pieces };
+ * const editSession = createEditSession(options);
+ * ```
+ */
 export interface EditSessionOptions {
   writer: DraftWriter;
   /**
@@ -91,7 +125,19 @@ export class ConcurrentEditError extends Error {
   }
 }
 
-/** An edit session. */
+/**
+ * An edit session.
+ *
+ * @example
+ * ```ts
+ * import { createEditSession, type EditSession } from '@exponentialcms/layouts/edit';
+ *
+ * const editSession: EditSession = createEditSession({ writer });
+ * editSession.setField(51, 'title', 'A better title');
+ * await editSession.save();
+ * console.log(editSession.drafts());
+ * ```
+ */
 export interface EditSession {
   /**
    * Records a field edit and returns the patch the page shows; the draft is written after `debounceMs`. Edits made

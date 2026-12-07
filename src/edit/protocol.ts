@@ -4,12 +4,41 @@
  * drops the message), and exact origins. No message type has room for a token, key or password.
  */
 
-/** The protocol name every message carries. */
+/**
+ * The protocol name every message carries.
+ *
+ * @example
+ * ```ts
+ * import { PROTOCOL } from '@exponentialcms/layouts/edit';
+ *
+ * const isLiveEdit = (data: unknown): boolean => typeof data === 'object' && data !== null && (data as { protocol?: unknown }).protocol === PROTOCOL;
+ * ```
+ */
 export const PROTOCOL = 'exponential-live-edit/1';
 
-/** The longest string a message may carry (64 KiB). */
+/**
+ * The longest string a message may carry (64 KiB).
+ *
+ * @example
+ * ```ts
+ * import { MAX_STRING } from '@exponentialcms/layouts/edit';
+ *
+ * const value = 'A new title';
+ * if (value.length > MAX_STRING) throw new RangeError('too long for one message');
+ * ```
+ */
 export const MAX_STRING = 65_536;
-/** The most fields one patch may carry. */
+/**
+ * The most fields one patch may carry.
+ *
+ * @example
+ * ```ts
+ * import { MAX_FIELDS } from '@exponentialcms/layouts/edit';
+ *
+ * const fields: Record<string, string> = { title: 'A', intro: 'B' };
+ * if (Object.keys(fields).length > MAX_FIELDS) throw new RangeError('too many fields for one patch');
+ * ```
+ */
 export const MAX_FIELDS = 200;
 
 const CHANNEL = /^[A-Za-z0-9_-]{8,64}$/;
@@ -17,12 +46,43 @@ const FIELD = /^[A-Za-z][A-Za-z0-9_-]{0,99}$/;
 const CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const STATUS = new Set(['PUBLISHED', 'DRAFT', 'PENDING', 'CANCELLED', 'DONE', 'TRASHED', 'DELETED']);
 
-/** How a field value is written: RAW (the datatype's string format) or TEXT (plain text into rich text). */
+/**
+ * How a field value is written: RAW (the datatype's string format) or TEXT (plain text into rich text).
+ *
+ * @example
+ * ```ts
+ * import type { FieldFormat } from '@exponentialcms/layouts/edit';
+ *
+ * const format: FieldFormat = 'TEXT';   // plain text into a rich text field
+ * session.setField(51, 'intro', 'A shorter intro', format);
+ * ```
+ */
 export type FieldFormat = 'RAW' | 'TEXT';
-/** The formats a message may name. */
+/**
+ * The formats a message may name.
+ *
+ * @example
+ * ```ts
+ * import { FIELD_FORMATS, type FieldFormat } from '@exponentialcms/layouts/edit';
+ *
+ * const isFormat = (value: string): value is FieldFormat => (FIELD_FORMATS as readonly string[]).includes(value);
+ * ```
+ */
 export const FIELD_FORMATS: readonly FieldFormat[] = ['RAW', 'TEXT'];
 
-/** What the user pointed at in the page. */
+/**
+ * What the user pointed at in the page.
+ *
+ * @example
+ * ```ts
+ * import type { EditTarget } from '@exponentialcms/layouts/edit';
+ *
+ * function onSelect(target: EditTarget): void {
+ *   if (target.shared) console.log(`edit layout ${target.layoutId} instead`);
+ *   else if (target.contentId !== undefined) console.log(`content ${target.contentId}, field ${target.field}`);
+ * }
+ * ```
+ */
 export interface EditTarget {
   contentId?: number;
   field?: string;
@@ -33,7 +93,17 @@ export interface EditTarget {
   shared?: boolean;
 }
 
-/** One draft written: its content, version and status (`DRAFT`, or what a workflow made of it). */
+/**
+ * One draft written: its content, version and status (`DRAFT`, or what a workflow made of it).
+ *
+ * @example
+ * ```ts
+ * import type { DraftState } from '@exponentialcms/layouts/edit';
+ *
+ * const drafts: DraftState[] = session.drafts();
+ * for (const d of drafts) console.log(`content ${d.contentId} version ${d.version}: ${d.status}`);
+ * ```
+ */
 export interface DraftState {
   contentId: number;
   version: number;
@@ -45,7 +115,16 @@ interface Envelope {
   channel: string;
 }
 
-/** A message from the page to the editor. */
+/**
+ * A message from the page to the editor.
+ *
+ * @example
+ * ```ts
+ * import { parsePageMessage, type PageMessage } from '@exponentialcms/layouts/edit';
+ *
+ * const message: PageMessage | null = parsePageMessage({ protocol: 'exponential-live-edit/1', channel: 'abcdefgh12345678', type: 'publish-request' });
+ * ```
+ */
 export type PageMessage = Envelope &
   (
     | { type: 'ready'; layoutId?: number }
@@ -56,7 +135,16 @@ export type PageMessage = Envelope &
     | { type: 'discard-request' }
   );
 
-/** A message from the editor to the page. */
+/**
+ * A message from the editor to the page.
+ *
+ * @example
+ * ```ts
+ * import { parseEditorMessage, type EditorMessage } from '@exponentialcms/layouts/edit';
+ *
+ * const message: EditorMessage | null = parseEditorMessage({ protocol: 'exponential-live-edit/1', channel: 'abcdefgh12345678', type: 'discarded' });
+ * ```
+ */
 export type EditorMessage = Envelope &
   (
     | { type: 'hello' }
@@ -67,9 +155,29 @@ export type EditorMessage = Envelope &
     | { type: 'error'; code: string; message: string }
   );
 
-/** A page message without its envelope (what a bridge's `send()` takes). */
+/**
+ * A page message without its envelope (what a bridge's `send()` takes).
+ *
+ * @example
+ * ```ts
+ * import type { PageMessageBody } from '@exponentialcms/layouts/edit';
+ *
+ * const body: PageMessageBody = { type: 'field-input', contentId: 51, field: 'title', value: 'New', format: 'RAW' };
+ * overlay.channel?.send(body);
+ * ```
+ */
 export type PageMessageBody = PageMessage extends infer M ? (M extends Envelope ? Omit<M, keyof Envelope> : never) : never;
-/** An editor message without its envelope. */
+/**
+ * An editor message without its envelope.
+ *
+ * @example
+ * ```ts
+ * import { envelope, type EditorMessageBody } from '@exponentialcms/layouts/edit';
+ *
+ * const body: EditorMessageBody = { type: 'patch', contentId: 51, fields: { title: 'New' } };
+ * frame.postMessage(envelope(channel, body), pageOrigin);
+ * ```
+ */
 export type EditorMessageBody = EditorMessage extends infer M ? (M extends Envelope ? Omit<M, keyof Envelope> : never) : never;
 
 type Shape = Record<string, (value: unknown) => boolean>;
@@ -138,8 +246,10 @@ function parse<T>(data: unknown, shapes: Record<string, { shape: Shape; optional
  * ```ts
  * import { parsePageMessage } from '@exponentialcms/layouts/edit';
  *
- * const message = parsePageMessage(event.data);
- * if (message?.type === 'field-input') session.setField(message.contentId, message.field, message.value);
+ * window.addEventListener('message', (event) => {
+ *   const message = event.origin === pageOrigin ? parsePageMessage(event.data) : null;
+ *   if (message?.type === 'field-input') session.setField(message.contentId, message.field, message.value);
+ * });
  * ```
  */
 export function parsePageMessage(data: unknown): PageMessage | null {
@@ -153,8 +263,10 @@ export function parsePageMessage(data: unknown): PageMessage | null {
  * ```ts
  * import { parseEditorMessage } from '@exponentialcms/layouts/edit';
  *
- * const message = parseEditorMessage(event.data);
- * if (message?.type === 'patch') live.apply(message);
+ * window.addEventListener('message', (event) => {
+ *   const message = event.origin === editorOrigin ? parseEditorMessage(event.data) : null;
+ *   if (message?.type === 'patch') live.apply(message);
+ * });
  * ```
  */
 export function parseEditorMessage(data: unknown): EditorMessage | null {
