@@ -43,3 +43,18 @@ to npm; everything since the start of the package is listed here.
 - Updated: `fetchLayout()` follows link chains and `layoutCacheTags()` tags every layout they reach
   (`linkChainLayoutIds()`); the kernel pieces `publishCheck` and `zoneSource` are proposed; the documentation covers
   the trust boundary, null origins, punycode and `window.opener`.
+- Added: `npm run docs:api` writes docs/api-reference.md from the TSDoc of every entry point (`.`, `./react`,
+  `./vue`, `./svelte`, `./astro`, `./edit`); every export has a summary and a type-checked example, and
+  `npm run docs:check` type-checks every TypeScript block of the README, docs/ and the API reference.
+- Added: Runtime cases (test/runtime/cases.mjs), run in Node.js, Bun, Deno and workerd in CI: reading a layout through
+  the client over real HTTP with link chains and an AbortSignal, the model, the render tree, cache tags and headers,
+  live patches, and live edit over postMessage with the session writing drafts and publishing.
+- Updated: The README follows the package standard: install with peers and their versions, a quick start that
+  compiles, configuration and errors tables, runtime compatibility as CI really tests it, and the security of live
+  edit (an editor's credentials never as an API key in a browser, exact postMessage origins, drafts and a separate
+  Publish). It names what Exponential needs: 6.0.15 or later (main) with the GraphQL API on and the explayouts
+  schema extension (`graphql.ini [GraphQLSettings] SchemaExtensionList[]=expGraphQLLayoutsExtension`, the default).
+- Updated: CI runs the shared package CI with the release gates blocking, and the runtime matrix.
+- Updated: The development pin of `@exponentialcms/client` moves to a commit that calls the runtime's fetch as a
+  plain function; the older one failed in workerd with "Illegal invocation" (a defect of the client, not of this
+  package, found by the new workerd runtime cases).
