@@ -11,9 +11,6 @@ an Exponential site, and of editing tools around it.
 
 ## Install
 
-> Not on npm yet: until the first release, install from GitHub with
-> `npm i github:se7enxweb/exponentialcms-layouts` (and the peers the same way).
-
 ```bash
 npm i @exponentialcms/layouts @exponentialcms/client @exponentialcms/query
 npm i @exponentialcms/write   # live edit (./edit) only
