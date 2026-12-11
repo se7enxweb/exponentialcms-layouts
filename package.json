@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/layouts",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Exponential Layouts (the page builder of the Exponential CMS) in React, Vue, Svelte and Astro: a typed layout, zone and block model, a block registry, zone linking and cache tags; and a click-to-edit overlay that writes drafts, updates the preview over postMessage without a reload, and publishes with a separate Publish button.",
   "keywords": [
     "exponential",
